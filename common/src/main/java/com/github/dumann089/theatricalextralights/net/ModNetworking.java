@@ -2,18 +2,20 @@ package com.github.dumann089.theatricalextralights.net;
 
 import com.github.dumann089.theatricalextralights.util.GlobalGoboManager;
 import com.github.dumann089.theatricalextralights.util.GoboFileManager;
-import dev.architectury.networking.NetworkManager;
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import dev.architectury.event.events.common.LifecycleEvent;
 import dev.architectury.event.events.common.PlayerEvent;
+import dev.architectury.networking.NetworkManager;
 import dev.architectury.utils.Env;
 import dev.architectury.utils.EnvExecutor;
+import io.netty.buffer.Unpooled;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import io.netty.buffer.Unpooled;
-import com.google.gson.Gson;
 import net.minecraft.server.MinecraftServer;
-import dev.architectury.event.events.common.LifecycleEvent;
+import net.minecraft.server.level.ServerPlayer;
 
+import java.lang.reflect.Type;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -23,6 +25,14 @@ public class ModNetworking {
     public static final ResourceLocation REQUEST_GOBO = ResourceLocation.fromNamespaceAndPath("theatricalextralights", "request_gobo");
     public static final ResourceLocation SEND_GOBO = ResourceLocation.fromNamespaceAndPath("theatricalextralights", "send_gobo");
     public static final ResourceLocation SYNC_MAPPINGS = ResourceLocation.fromNamespaceAndPath("theatricalextralights", "sync_mappings");
+
+    private static final int MAX_CHUNKS = 512;
+    private static final int MAX_GOBO_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_PENDING_FILES_PER_PLAYER = 16;
+    private static final int MAX_SLOT_INDEX = 256;
+
+    private static final Gson GSON = new Gson();
+    private static final Type MAPPINGS_TYPE = new TypeToken<Map<String, Map<String, String>>>() {}.getType();
 
     private static final Map<UUID, Map<String, byte[][]>> uploadBuffers = new HashMap<>();
 
@@ -34,25 +44,41 @@ public class ModNetworking {
         if (registered) return;
         registered = true;
 
-        LifecycleEvent.SERVER_STARTED.register(server -> GlobalGoboManager.load(server));
-        PlayerEvent.PLAYER_JOIN.register(player -> sendMappingsToPlayer((ServerPlayer) player));
+        LifecycleEvent.SERVER_STARTED.register(server -> {
+            uploadBuffers.clear();
+            GlobalGoboManager.load(server);
+        });
+        LifecycleEvent.SERVER_STOPPED.register(server -> uploadBuffers.clear());
+        PlayerEvent.PLAYER_JOIN.register(player -> {
+            if (player instanceof ServerPlayer serverPlayer) {
+                sendMappingsToPlayer(serverPlayer);
+            }
+        });
+        PlayerEvent.PLAYER_QUIT.register(player -> {
+            if (player != null) {
+                uploadBuffers.remove(player.getUUID());
+            }
+        });
 
-        // USAMOS EnvExecutor. No hace comparaciones, así que no da error de "incomparable types"
         EnvExecutor.runInEnv(Env.CLIENT, () -> () -> {
             com.github.dumann089.theatricalextralights.client.ClientEventsHandler.register();
         });
 
-        // C2S: seguro registrarlo en común, corre en el server
+        // C2S: safe to register in common, runs on server
         NetworkManager.registerReceiver(NetworkManager.Side.C2S, UPLOAD_GOBO, (buf, context) -> {
-            String libraryName = buf.readUtf();
+            String libraryName = buf.readUtf(128);
             int slot = buf.readInt();
-            String fileName = buf.readUtf();
+            String fileName = buf.readUtf(128);
             int totalChunks = buf.readInt();
             int chunkIndex = buf.readInt();
-            byte[] chunkData = buf.readByteArray();
+            byte[] chunkData = buf.readByteArray(65536);
 
             context.queue(() -> {
+                if (context.getPlayer() == null) return;
                 MinecraftServer server = context.getPlayer().getServer();
+                if (server == null) return;
+                if (libraryName.isEmpty() || slot < 0 || slot > MAX_SLOT_INDEX) return;
+
                 UUID playerId = context.getPlayer().getUUID();
 
                 if (fileName.isEmpty()) {
@@ -63,35 +89,63 @@ public class ModNetworking {
                     return;
                 }
 
-                uploadBuffers.putIfAbsent(playerId, new HashMap<>());
-                Map<String, byte[][]> playerBuffer = uploadBuffers.get(playerId);
-                playerBuffer.putIfAbsent(fileName, new byte[totalChunks][]);
-                playerBuffer.get(fileName)[chunkIndex] = chunkData;
+                String safeFileName = GoboFileManager.sanitizeFileName(fileName);
+                if (safeFileName == null) return;
+                if (totalChunks <= 0 || totalChunks > MAX_CHUNKS || chunkIndex < 0 || chunkIndex >= totalChunks) return;
+
+                Map<String, byte[][]> playerBuffer = uploadBuffers.computeIfAbsent(playerId, k -> new HashMap<>());
+                if (!playerBuffer.containsKey(safeFileName) && playerBuffer.size() >= MAX_PENDING_FILES_PER_PLAYER) {
+                    return;
+                }
+                byte[][] chunks = playerBuffer.get(safeFileName);
+                if (chunks == null || chunks.length != totalChunks) {
+                    chunks = new byte[totalChunks][];
+                    playerBuffer.put(safeFileName, chunks);
+                }
+                chunks[chunkIndex] = chunkData;
 
                 boolean complete = true;
                 int totalSize = 0;
-                for (byte[] c : playerBuffer.get(fileName)) { if (c == null) { complete = false; break; } totalSize += c.length; }
+                for (byte[] c : chunks) {
+                    if (c == null) {
+                        complete = false;
+                        break;
+                    }
+                    totalSize += c.length;
+                    if (totalSize > MAX_GOBO_BYTES) {
+                        playerBuffer.remove(safeFileName);
+                        return;
+                    }
+                }
 
-                if (complete) {
+                if (complete && totalSize > 0) {
                     byte[] fullData = new byte[totalSize];
                     int offset = 0;
-                    for (byte[] c : playerBuffer.get(fileName)) { System.arraycopy(c, 0, fullData, offset, c.length); offset += c.length; }
+                    for (byte[] c : chunks) {
+                        System.arraycopy(c, 0, fullData, offset, c.length);
+                        offset += c.length;
+                    }
 
-                    GoboFileManager.saveToServerWorld(server, fileName, fullData);
-                    GlobalGoboManager.setMapping(libraryName, slot, fileName);
+                    GoboFileManager.saveToServerWorld(server, safeFileName, fullData);
+                    GlobalGoboManager.setMapping(libraryName, slot, safeFileName);
                     GlobalGoboManager.save(server);
                     syncMappingsToAll(server);
-                    playerBuffer.remove(fileName);
+                    playerBuffer.remove(safeFileName);
                 }
             });
         });
 
         NetworkManager.registerReceiver(NetworkManager.Side.C2S, REQUEST_GOBO, (buf, context) -> {
-            String fileName = buf.readUtf();
+            String fileName = buf.readUtf(128);
             context.queue(() -> {
-                MinecraftServer server = context.getPlayer().getServer();
-                byte[] data = GoboFileManager.readFromServerWorld(server, fileName);
-                if (data.length > 0) {
+                if (!(context.getPlayer() instanceof ServerPlayer serverPlayer)) return;
+                MinecraftServer server = serverPlayer.getServer();
+                if (server == null) return;
+                String safeFileName = GoboFileManager.sanitizeFileName(fileName);
+                if (safeFileName == null) return;
+
+                byte[] data = GoboFileManager.readFromServerWorld(server, safeFileName);
+                if (data.length > 0 && data.length <= MAX_GOBO_BYTES) {
                     int chunkSize = 20000;
                     int totalChunks = (int) Math.ceil((double) data.length / chunkSize);
                     for (int i = 0; i < totalChunks; i++) {
@@ -100,37 +154,40 @@ public class ModNetworking {
                         byte[] chunk = new byte[length];
                         System.arraycopy(data, start, chunk, 0, length);
                         RegistryFriendlyByteBuf outBuf = new RegistryFriendlyByteBuf(Unpooled.buffer(), server.registryAccess());
-                        outBuf.writeUtf(fileName);
+                        outBuf.writeUtf(safeFileName);
                         outBuf.writeInt(totalChunks);
                         outBuf.writeInt(i);
                         outBuf.writeByteArray(chunk);
-                        NetworkManager.sendToPlayer((ServerPlayer) context.getPlayer(), SEND_GOBO, outBuf);
+                        NetworkManager.sendToPlayer(serverPlayer, SEND_GOBO, outBuf);
                     }
                 }
             });
         });
 
-        // S2C: SOLO se registran del lado cliente. Esto es lo que rompía el server.
+        // S2C: register receivers on client, and register S2C payload types on dedicated server
+        // so NeoForge recognizes the channel when the server sends SYNC_MAPPINGS / SEND_GOBO.
         EnvExecutor.runInEnv(Env.CLIENT, () -> () -> registerClientReceivers());
+        EnvExecutor.runInEnv(Env.SERVER, () -> () -> {
+            NetworkManager.registerS2CPayloadType(SYNC_MAPPINGS);
+            NetworkManager.registerS2CPayloadType(SEND_GOBO);
+        });
     }
 
     private static void registerClientReceivers() {
         NetworkManager.registerReceiver(NetworkManager.Side.S2C, SYNC_MAPPINGS, (buf, context) -> {
             String jsonStr = buf.readUtf();
             context.queue(() -> {
-                Gson gson = new Gson();
-                java.lang.reflect.Type type = new com.google.gson.reflect.TypeToken<Map<String, Map<String, String>>>(){}.getType();
-                Map<String, Map<String, String>> data = gson.fromJson(jsonStr, type);
+                Map<String, Map<String, String>> data = GSON.fromJson(jsonStr, MAPPINGS_TYPE);
                 GlobalGoboManager.getAllMappings().clear();
                 if (data != null) GlobalGoboManager.getAllMappings().putAll(data);
             });
         });
 
         NetworkManager.registerReceiver(NetworkManager.Side.S2C, SEND_GOBO, (buf, context) -> {
-            String fileName = buf.readUtf();
+            String fileName = buf.readUtf(128);
             int totalChunks = buf.readInt();
             int chunkIndex = buf.readInt();
-            byte[] chunkData = buf.readByteArray();
+            byte[] chunkData = buf.readByteArray(65536);
             context.queue(() -> {
                 // Reassemble every chunk before decoding: a PNG above one chunk arrives in pieces.
                 byte[] whole = com.github.dumann089.theatricalextralights.client.CustomGoboLoader
@@ -145,13 +202,15 @@ public class ModNetworking {
     private static void syncMappingsToAll(MinecraftServer server) {
         if (server == null) return;
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), server.registryAccess());
-        buf.writeUtf(new Gson().toJson(GlobalGoboManager.getAllMappings()));
+        buf.writeUtf(GSON.toJson(GlobalGoboManager.getAllMappings()));
         NetworkManager.sendToPlayers(server.getPlayerList().getPlayers(), SYNC_MAPPINGS, buf);
     }
 
     private static void sendMappingsToPlayer(ServerPlayer player) {
-        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), player.getServer().registryAccess());
-        buf.writeUtf(new Gson().toJson(GlobalGoboManager.getAllMappings()));
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), server.registryAccess());
+        buf.writeUtf(GSON.toJson(GlobalGoboManager.getAllMappings()));
         NetworkManager.sendToPlayer(player, SYNC_MAPPINGS, buf);
     }
 }

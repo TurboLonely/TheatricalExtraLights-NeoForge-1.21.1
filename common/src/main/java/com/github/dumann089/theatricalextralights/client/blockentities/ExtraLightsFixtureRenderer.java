@@ -39,6 +39,12 @@ public abstract class ExtraLightsFixtureRenderer<T extends BaseLightBlockEntity>
         super(context);
     }
 
+    /** Allow frustum / EntityCulling when the fixture has no active beam or gobo. */
+    @Override
+    public boolean shouldRenderOffScreen(T blockEntity) {
+        return blockEntity.getIntensity() > 0 || blockEntity.getPrevIntensity() > 0;
+    }
+
     /** Beam is managed in {@code beforeRenderBeam} — avoids the double-render from Theatrical. */
     @Override
     public boolean shouldRenderBeam(T blockEntity) {
@@ -56,7 +62,9 @@ public abstract class ExtraLightsFixtureRenderer<T extends BaseLightBlockEntity>
         VertexConsumer vertexConsumer = multiBufferSource.getBuffer(RenderType.cutout());
         BlockState blockState = blockEntity.getBlockState();
         boolean isFlipped = blockEntity.isUpsideDown();
-        boolean isHanging = ((HangableBlock) blockState.getBlock()).isHanging(blockEntity.getLevel(), blockEntity.getBlockPos());
+        boolean isHanging = blockState.hasProperty(HangableBlock.HANGING)
+                ? blockState.getValue(HangableBlock.HANGING)
+                : ((HangableBlock) blockState.getBlock()).isHanging(blockEntity.getLevel(), blockEntity.getBlockPos());
         Direction facing = blockState.getValue(MovingLightBlock.FACING);
         renderModel(blockEntity, poseStack, vertexConsumer, facing, partialTick, isFlipped, blockState, isHanging, packedLight, packedOverlay);
         beforeRenderBeam(blockEntity, poseStack, vertexConsumer, multiBufferSource, facing, partialTick, isFlipped, blockState, isHanging, packedLight, packedOverlay);

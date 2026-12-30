@@ -1,6 +1,8 @@
 package com.github.dumann089.theatricalextralights.net;
 
 import dev.architectury.networking.NetworkManager;
+import dev.architectury.platform.Platform;
+import dev.architectury.utils.Env;
 import dev.architectury.utils.GameInstance;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
@@ -74,7 +76,11 @@ public class ModNetworkHandler {
                                     Function<FriendlyByteBuf, T> decoder,
                                     BiConsumer<T, Supplier<NetworkManager.PacketContext>> handler) {
             MessageInfo<T> info = register(type, encoder, decoder, handler);
-            NetworkManager.registerReceiver(NetworkManager.Side.S2C, info.packetId, info::receive);
+            if (Platform.getEnvironment() == Env.CLIENT) {
+                NetworkManager.registerReceiver(NetworkManager.Side.S2C, info.packetId, info::receive);
+            } else {
+                NetworkManager.registerS2CPayloadType(info.packetId);
+            }
         }
 
         public <T> void sendToServer(T message) {

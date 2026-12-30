@@ -3,11 +3,14 @@ package com.github.dumann089.theatricalextralights.client.render.beam.raymarch;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 import java.lang.reflect.Method;
 
 /**
- * One depth-buffer snapshot per frame for screen-space raymarch occlusion.
+ * One depth-buffer snapshot per frame for screen-space raymarch & gobo projection occlusion.
+ * Preserves the caller's active framebuffer binding (required for Fabulous graphics).
  */
 public final class SceneDepthCopy {
     private static TextureTarget depthCopy;
@@ -33,11 +36,16 @@ public final class SceneDepthCopy {
             return;
         }
 
+        int prevDrawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int prevReadFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+
         boolean mainStencil = isStencilEnabled(main);
         ensureSize(main.width, main.height, mainStencil);
 
         depthCopy.copyDepthFrom(main);
-        main.bindWrite(false);
+
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDrawFbo);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevReadFbo);
 
         capturedThisFrame = true;
     }

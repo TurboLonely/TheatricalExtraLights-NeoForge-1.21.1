@@ -9,7 +9,6 @@ import com.github.dumann089.theatricalextralights.fixtures.Fixtures;
 import dev.imabad.theatrical.api.Fixture;
 import dev.imabad.theatrical.blockentities.light.BaseDMXConsumerLightBlockEntity;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -113,11 +112,13 @@ public class WaterJetConeBlockEntity extends ExtraLightsLightBlockEntity
     @Override
     public void consume(byte[] dmxValues) {
         int start = Math.max(getChannelStart() - 1, 0);
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + getChannelCount());
-        if (ourValues.length < 1) return;
+        if (dmxValues == null || start >= dmxValues.length) return;
 
-        intensity = Byte.toUnsignedInt(ourValues[0]);
-        markUpdated();
+        int next = Byte.toUnsignedInt(dmxValues[start]);
+        if (next != intensity) {
+            intensity = next;
+            markUpdated();
+        }
     }
 
     /* ================= PARTICLES ================= */

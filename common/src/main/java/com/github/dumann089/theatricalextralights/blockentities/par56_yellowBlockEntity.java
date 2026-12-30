@@ -90,7 +90,7 @@ public class par56_yellowBlockEntity extends ExtraLightsLightBlockEntity impleme
     public int convertByteToInt(byte val) { return Byte.toUnsignedInt(val); }
 
     @Override
-    public String getTranslationKey() { return "block.theatricalextralights.PAR56_YELLOW"; }
+    public String getTranslationKey() { return "block.theatricalextralights.par56_yellow"; }
 
     @Override
     public int getBasePan() { return 0; }

@@ -57,8 +57,6 @@ public abstract class ExtraLightsLightBlockEntity extends BaseDMXConsumerLightBl
         if (level != null && !level.isClientSide) {
             setChanged();
             BlockEntitySync.sendData(this);
-        } else if (level != null) {
-            StrobeRenderHelper.markSectionDirty(getBlockPos());
         }
     }
 
@@ -312,9 +310,6 @@ public abstract class ExtraLightsLightBlockEntity extends BaseDMXConsumerLightBl
             prevRed = red;
             prevGreen = green;
             prevBlue = blue;
-            if (needsContinuousClientRender()) {
-                StrobeRenderHelper.markSectionDirty(getBlockPos());
-            }
         }
     }
 
@@ -350,9 +345,6 @@ public abstract class ExtraLightsLightBlockEntity extends BaseDMXConsumerLightBl
         this.prevRed = prevRed;
         this.prevGreen = prevGreen;
         this.prevBlue = prevBlue;
-        if (level != null && level.isClientSide) {
-            StrobeRenderHelper.markSectionDirty(getBlockPos());
-        }
     }
 
     public void applyDmxFramePanTiltFocus(int pan, int tilt, int focus,
@@ -363,9 +355,6 @@ public abstract class ExtraLightsLightBlockEntity extends BaseDMXConsumerLightBl
         this.prevPan = prevPan;
         this.prevTilt = prevTilt;
         this.prevFocus = prevFocus;
-        if (level != null && level.isClientSide) {
-            StrobeRenderHelper.markSectionDirty(getBlockPos());
-        }
     }
 
     @Override

@@ -154,7 +154,7 @@ public class SearchlightBlockEntity extends ExtraLightsLightBlockEntity implemen
     @Override public int getDeviceTypeId()          { return 0x01; }
     @Override public String getModelName()          { return "Searchlight"; }
     @Override public int getBasePan()               { return 0; }
-    @Override public String getTranslationKey()     { return "block.theatricalextralights.Searchlight"; }
+    @Override public String getTranslationKey()     { return "block.theatricalextralights.searchlight"; }
 
     public int convertByteToInt(byte val) { return Byte.toUnsignedInt(val); }
 

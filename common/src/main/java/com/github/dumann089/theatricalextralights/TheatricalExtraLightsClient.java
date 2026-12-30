@@ -8,15 +8,12 @@ import com.github.dumann089.theatricalextralights.client.firework.FireworkSmokeE
 import com.github.dumann089.theatricalextralights.client.ExtraLightsClientScreens;
 import com.github.dumann089.theatricalextralights.client.ModParticleClient;
 import com.github.dumann089.theatricalextralights.client.blockentities.*;
-import com.github.dumann089.theatricalextralights.client.entities.FireworkRocketRenderer;
-import com.github.dumann089.theatricalextralights.client.gobo.GoboWheelManager;
+import com.github.dumann089.theatricalextralights.client.WaterJetClientEffects;
 import com.github.dumann089.theatricalextralights.compat.FireworkLightCompat;
-import com.github.dumann089.theatricalextralights.entities.ModEntities;
 import com.github.dumann089.theatricalextralights.net.ModNetworking;
 import com.github.dumann089.theatricalextralights.net.OpenExtraLightsScreenPacket;
 import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.registry.client.rendering.BlockEntityRendererRegistry;
-import dev.architectury.registry.client.level.entity.EntityRendererRegistry;
 
 
 public class TheatricalExtraLightsClient {
@@ -157,13 +154,13 @@ public class TheatricalExtraLightsClient {
         BlockEntityRendererRegistry.register(BlockEntities.GERB_GOLD.get(), ctx -> new StaticFixtureRenderer<>(ctx));
         BlockEntityRendererRegistry.register(BlockEntities.PYRO_FAN.get(), ctx -> new StaticFixtureRenderer<>(ctx));
 
-        EntityRendererRegistry.register(ModEntities.FIREWORK_ROCKET, FireworkRocketRenderer::new);
-
         com.github.dumann089.theatricalextralights.client.followspot.FollowspotCameraClient.init();
 
         ClientTickEvent.CLIENT_POST.register(client -> {
             if (client.level == null) {
                 com.github.dumann089.theatricalextralights.client.render.beam.shadow.BeamShadowOccluders.clear();
+                LedFacadeRenderer.clearAll();
+                WaterJetClientEffects.clearCache();
             }
             ConfettiBurstClient.tick();
             DetachedPyroSparks.tick();

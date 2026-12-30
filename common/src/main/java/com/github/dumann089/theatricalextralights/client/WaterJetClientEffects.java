@@ -22,12 +22,20 @@ import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 /**
- * Client-side water jet particles — per-frame spawns from BER (with distance culling).
+ * Client-side water jet particles — throttled to <= 60 Hz per fixture from BER (with distance culling).
  */
 public final class WaterJetClientEffects {
     private static final double MAX_SPAWN_DISTANCE_SQ = 512.0 * 512.0;
+    /** Minimum interval between spawns per fixture (~60 Hz) so high-FPS clients don't flood particles or over-spin. */
+    private static final long MIN_SPAWN_INTERVAL_NS = 16_666_666L;
+    private static final WeakHashMap<BaseLightBlockEntity, Long> LAST_SPAWN_NS = new WeakHashMap<>();
+
+    public static void clearCache() {
+        LAST_SPAWN_NS.clear();
+    }
     private static final double[] ORGAN_PIPE_X = {-1.4375, -1.125, -0.75, -0.375, 0.0, 0.375, 0.75, 1.125, 1.4375};
     private static final double[] ORGAN_PIPE_HEIGHT_MULT = {0.6, 0.7, 0.8, 0.9, 1.0, 0.9, 0.8, 0.7, 0.6};
     private static final double[] ORGAN_PIPE_INV_HEIGHT_MULT = {1.0, 0.9, 0.8, 0.7, 0.6, 0.7, 0.8, 0.9, 1.0};
@@ -168,6 +176,12 @@ public final class WaterJetClientEffects {
         if (level == null || blockEntity.getIntensity() <= 0) {
             return;
         }
+        long now = System.nanoTime();
+        Long last = LAST_SPAWN_NS.get(blockEntity);
+        if (last != null && now - last < MIN_SPAWN_INTERVAL_NS) {
+            return;
+        }
+        LAST_SPAWN_NS.put(blockEntity, now);
 
         if (blockEntity instanceof WaterJetBlockEntity) {
             spawnJet(blockEntity, level, WATER_JET, partialTick);

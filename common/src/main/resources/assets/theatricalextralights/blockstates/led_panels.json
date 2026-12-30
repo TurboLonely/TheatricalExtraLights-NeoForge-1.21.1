@@ -2,7 +2,6 @@
   "multipart": [
     { "apply": { "model": "theatricalextralights:block/ledpanels/bigpanel_static" } },
     { "apply": { "model": "theatricalextralights:block/ledpanels/bigpanel_pan" } },
-    { "apply": { "model": "theatricalextralights:block/ledpanels/bigpanel_body" } },
 
     { "apply": { "model": "theatricalextralights:block/ledpanels/bigpanel1x3_whole" } },
     { "apply": { "model": "theatricalextralights:block/ledpanels/bigpanel2x1_whole" } },

@@ -38,7 +38,6 @@ import java.util.WeakHashMap;
 
 public class Iris700GoboRenderer extends ExtraLightsFixtureRenderer<Iris700GoboBlockEntity> {
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
     /** One projector per BlockEntity so the geometry cache isn't shared across
      *  multiple Iris700 fixtures (which would thrash the cache and cause
      *  visual blinking when more than one fixture was active). */
@@ -86,7 +85,6 @@ public class Iris700GoboRenderer extends ExtraLightsFixtureRenderer<Iris700GoboB
 
     @Override
     public void renderModel(Iris700GoboBlockEntity blockEntity, PoseStack poseStack, VertexConsumer vertexConsumer, Direction facing, float partialTicks, boolean isFlipped, BlockState blockState, boolean isHanging, int packedLight, int packedOverlay) {
-        FixtureMountTransform.apply(poseStack, blockEntity);
         if(cachedStaticModel == null){
             cachedStaticModel = TheatricalExpectPlatform.getBakedModel(blockEntity.getFixture().getStaticModel());
         }
@@ -194,17 +192,6 @@ public class Iris700GoboRenderer extends ExtraLightsFixtureRenderer<Iris700GoboB
             float[] structuralTransform = getThrottledStructuralTransforms(blockEntity, blockstate);
 
             Iris700GoboRenderer.SmoothingState state = smoothingStates.computeIfAbsent(blockEntity, k -> new Iris700GoboRenderer.SmoothingState());
-
-            animator.updateTarget(blockEntity.getGoboLibrary(), blockEntity.getGobo());
-
-            // 2. Extraemos los datos para el Shader Dual
-            int slot0 = animator.getOutgoingSlot(blockEntity.getGoboLibrary());
-            int slot1 = animator.getIncomingSlot(blockEntity.getGoboLibrary());
-            float wheelProgress = animator.getShaderProgress(blockEntity.getGoboLibrary());
-
-            // 3. Resolvemos las dos texturas
-            ResourceLocation tex0 = resolveGoboTexture(blockEntity, slot0);
-            ResourceLocation tex1 = resolveGoboTexture(blockEntity, slot1);
 
             goboProjectors.computeIfAbsent(blockEntity, k -> new GoboGPUProjector()).render(
                     blockEntity,
@@ -331,9 +318,9 @@ public class Iris700GoboRenderer extends ExtraLightsFixtureRenderer<Iris700GoboB
                 float intensity = blockEntity.getPrevIntensity()
                         + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int   color     = blockEntity.getColour();
-                float alpha     = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha     = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder  = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder  = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int            goboSlot = blockEntity.getGobo();
 
                 // ── Beam (gobo 0 = open) ──────────────────────────────
@@ -439,6 +426,7 @@ public class Iris700GoboRenderer extends ExtraLightsFixtureRenderer<Iris700GoboB
 
     @Override
     public void preparePoseStack(Iris700GoboBlockEntity blockEntity, PoseStack poseStack, Direction facing, float partialTicks, boolean isFlipped, BlockState blockState, boolean isHanging) {
+        FixtureMountTransform.apply(poseStack, blockEntity);
         poseStack.translate(0.5F, 0, .5F);
         if(isHanging){
             Direction hangDirection = blockState.getValue(HangableBlock.HANG_DIRECTION);

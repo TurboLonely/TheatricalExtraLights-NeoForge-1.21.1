@@ -1,6 +1,7 @@
 {
 	"credit": "Made with Blockbench",
 	"textures": {
+		"particle": "theatricalextralights:block/new_texture1",
 		"1": "theatricalextralights:block/new_texture1"
 	},
 	"elements": [

@@ -111,19 +111,23 @@ public class x8par_warmBlock extends ExtraLightsLightBlock {
 
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if(super.useItemOn(stack, state, level, pos, player, hand, hit) == ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
-            if (!level.isClientSide) {
-                if (player.isCrouching()) {
-                    if (TheatricalClient.DEBUG_BLOCKS.contains(pos)) {
-                        TheatricalClient.DEBUG_BLOCKS.remove(pos);
-                    } else {
-                        TheatricalClient.DEBUG_BLOCKS.add(pos);
-                    }
-                    return ItemInteractionResult.SUCCESS;
+        ItemInteractionResult base = super.useItemOn(stack, state, level, pos, player, hand, hit);
+        if (base != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+            return base;
+        }
+        if (level.isClientSide) {
+            if (player.isCrouching()) {
+                if (TheatricalClient.DEBUG_BLOCKS.contains(pos)) {
+                    TheatricalClient.DEBUG_BLOCKS.remove(pos);
+                } else {
+                    TheatricalClient.DEBUG_BLOCKS.add(pos);
                 }
-                new OpenExtraLightsScreenPacket(pos, TheatricalExtraLightsScreens.CHANNEL_PANTILT)
-                        .sendTo((ServerPlayer) player);
             }
+            return ItemInteractionResult.SUCCESS;
+        }
+        if (!player.isCrouching()) {
+            new OpenExtraLightsScreenPacket(pos, TheatricalExtraLightsScreens.CHANNEL_PANTILT)
+                        .sendTo((ServerPlayer) player);
         }
         return ItemInteractionResult.SUCCESS;
     }

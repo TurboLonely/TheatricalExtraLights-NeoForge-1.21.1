@@ -74,6 +74,6 @@ public class InvisiblelightBlockEntity extends ExtraLightsLightBlockEntity {
 
     @Override
     public String getTranslationKey() {
-        return "block.theatricalextralights.invisblelight";
+        return "block.theatricalextralights.invisiblelight";
     }
 }

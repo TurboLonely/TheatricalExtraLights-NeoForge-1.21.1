@@ -26,6 +26,11 @@ public abstract class ExtraLightsRenderer<T extends BaseLightBlockEntity> extend
     }
 
     @Override
+    public boolean shouldRenderOffScreen(T blockEntity) {
+        return blockEntity.getIntensity() > 0 || blockEntity.getPrevIntensity() > 0;
+    }
+
+    @Override
     public void render(T blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource multiBufferSource,
                        int packedLight, int packedOverlay) {
         poseStack.pushPose();
@@ -33,7 +38,9 @@ public abstract class ExtraLightsRenderer<T extends BaseLightBlockEntity> extend
         VertexConsumer vertexConsumer = multiBufferSource.getBuffer(RenderType.cutout());
         BlockState blockState = blockEntity.getBlockState();
         boolean isFlipped = blockEntity.isUpsideDown();
-        boolean isHanging = ((HangableBlock) blockState.getBlock()).isHanging(blockEntity.getLevel(), blockEntity.getBlockPos());
+        boolean isHanging = blockState.hasProperty(HangableBlock.HANGING)
+                ? blockState.getValue(HangableBlock.HANGING)
+                : ((HangableBlock) blockState.getBlock()).isHanging(blockEntity.getLevel(), blockEntity.getBlockPos());
         Direction facing = blockState.getValue(MovingLightBlock.FACING);
         renderModel(blockEntity, poseStack, vertexConsumer, facing, partialTick, isFlipped, blockState, isHanging, packedLight, packedOverlay);
         beforeRenderBeam(blockEntity, poseStack, vertexConsumer, multiBufferSource, facing, partialTick, isFlipped, blockState, isHanging, packedLight, packedOverlay);

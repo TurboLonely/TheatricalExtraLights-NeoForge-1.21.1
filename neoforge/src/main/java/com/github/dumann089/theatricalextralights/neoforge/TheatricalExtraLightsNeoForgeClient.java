@@ -6,11 +6,14 @@ import com.github.dumann089.theatricalextralights.client.ConfettiCannonClientSet
 import com.github.dumann089.theatricalextralights.client.ConfettiCannonItemRenderer;
 import com.github.dumann089.theatricalextralights.client.ExtraLightsSettingsAccess;
 import com.github.dumann089.theatricalextralights.client.LensRenderTypes;
+import com.github.dumann089.theatricalextralights.client.ModKeybinds;
 import com.github.dumann089.theatricalextralights.client.ModShaders;
+import com.github.dumann089.theatricalextralights.client.blockentities.GoboGPUProjector;
 import com.github.dumann089.theatricalextralights.client.entities.FireworkRocketRenderer;
 import com.github.dumann089.theatricalextralights.client.firework.DetachedPyroSparks;
 import com.github.dumann089.theatricalextralights.client.gui.ExtraLightsSettingsScreen;
 import com.github.dumann089.theatricalextralights.client.neoforge.ModParticleClientImpl;
+import com.github.dumann089.theatricalextralights.client.render.beam.raymarch.RaymarchBeamRenderer;
 import com.github.dumann089.theatricalextralights.client.render.beam.raymarch.SceneDepthCopy;
 import com.github.dumann089.theatricalextralights.config.TheatricalExtraLightsConfig;
 import com.github.dumann089.theatricalextralights.entities.ModEntities;
@@ -29,6 +32,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -60,6 +64,7 @@ public final class TheatricalExtraLightsNeoForgeClient {
         modBus.addListener(TheatricalExtraLightsNeoForgeClient::registerEntityRenderers);
         modBus.addListener(TheatricalExtraLightsNeoForgeClient::registerLayerDefinitions);
         modBus.addListener(TheatricalExtraLightsNeoForgeClient::registerParticleProviders);
+        modBus.addListener(TheatricalExtraLightsNeoForgeClient::registerKeyMappings);
 
         // RegisterClientCommandsEvent and RenderLevelStageEvent are posted on the game bus.
         NeoForge.EVENT_BUS.addListener(TheatricalExtraLightsNeoForgeClient::registerClientCommands);
@@ -142,6 +147,10 @@ public final class TheatricalExtraLightsNeoForgeClient {
         ModParticleClientImpl.registerNeoForgeProviders(event);
     }
 
+    private static void registerKeyMappings(final RegisterKeyMappingsEvent event) {
+        event.register(ModKeybinds.CONFIG_MENU);
+    }
+
     private static void registerClientCommands(final RegisterClientCommandsEvent event) {
         event.getDispatcher().register(
                 Commands.literal("tel")
@@ -159,12 +168,12 @@ public final class TheatricalExtraLightsNeoForgeClient {
             return;
         }
 
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
-            if (!TheatricalExtraLightsConfig.isRaymarchEngine() || !ModShaders.canUseRaymarch()) {
-                return;
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            if (!ModShaders.isIrisShaderpackActive()
+                    && (RaymarchBeamRenderer.hasPendingBeams() || GoboGPUProjector.hasPendingProjectors())) {
+                minecraft.renderBuffers().bufferSource().endBatch();
+                SceneDepthCopy.capture();
             }
-            minecraft.renderBuffers().bufferSource().endBatch();
-            SceneDepthCopy.capture();
             return;
         }
 

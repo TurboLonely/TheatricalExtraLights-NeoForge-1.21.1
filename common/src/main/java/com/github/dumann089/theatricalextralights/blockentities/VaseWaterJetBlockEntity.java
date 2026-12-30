@@ -7,7 +7,6 @@ import com.github.dumann089.theatricalextralights.client.particle.WaterJetPartic
 import com.github.dumann089.theatricalextralights.fixtures.Fixtures;
 import dev.imabad.theatrical.api.Fixture;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -76,15 +75,18 @@ public class VaseWaterJetBlockEntity extends ExtraLightsLightBlockEntity
     @Override
     public void consume(byte[] dmxValues) {
         int start = getChannelStart() > 0 ? getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + getChannelCount());
-        if (ourValues.length < 1) return;
+        if (dmxValues == null || start >= dmxValues.length) return;
 
-        intensity = convertByteToInt(ourValues[0]);
+        int next = convertByteToInt(dmxValues[start]);
+        boolean changed = next != intensity;
+        intensity = next;
 
-        if (storePrev()) {
+        if (storePrev() || changed) {
             BlockEntitySync.sendData(this);
         }
-        setChanged();
+        if (changed) {
+            setChanged();
+        }
     }
 
     public int convertByteToInt(byte val) {
@@ -96,7 +98,7 @@ public class VaseWaterJetBlockEntity extends ExtraLightsLightBlockEntity
     // -------------------
 
     public void tick() {
-        if (!level.isClientSide || Minecraft.getInstance().isPaused()) return;
+        if (level == null || !level.isClientSide || intensity <= 0) return;
 
         tickCounter++;
 
@@ -187,6 +189,6 @@ public class VaseWaterJetBlockEntity extends ExtraLightsLightBlockEntity
 
     @Override
     public String getTranslationKey() {
-        return "block.theatricalextralights.VaseWaterJet";
+        return "block.theatricalextralights.vase_water_jet";
     }
 }

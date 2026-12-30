@@ -1,6 +1,7 @@
 {
 	"credit": "Made with Blockbench",
 	"textures": {
+		"particle": "theatricalextralights:block/light_side",
 		"1": "theatricalextralights:block/light_fresnel_active_full",
 		"2": "theatricalextralights:block/light_side"
 	},

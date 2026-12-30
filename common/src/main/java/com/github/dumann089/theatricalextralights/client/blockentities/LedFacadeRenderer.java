@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix4f;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -47,16 +48,55 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
     private static final ResourceLocation GEAR_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(TheatricalExtraLights.MOD_ID, "textures/gui/led_facade_gear.png");
 
-    private final Map<BlockPos, Panel> panels = new HashMap<>();
-    private long frame;
+    private static final Map<BlockPos, Panel> panels = new HashMap<>();
+    private static long frame;
+
+    // Reusable scratch buffers to avoid ~30 MB/s GC churn on animated LED facades.
+    private static int scratchVRes = 0;
+    private static float[] sBufMask, sBufR, sBufG, sBufB;
+    private static float[] sSumMask, sSumR, sSumG, sSumB;
+    private static float[] sBoxH, sBoxPre;
+    private static int[] sOutPixels;
 
     public LedFacadeRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
     }
 
+    public static void clearAll() {
+        if (panels.isEmpty()) {
+            return;
+        }
+        for (Panel panel : panels.values()) {
+            release(panel);
+        }
+        panels.clear();
+    }
+
+    private static void ensureScratch(int vRes) {
+        if (scratchVRes == vRes) {
+            return;
+        }
+        int n = vRes * vRes;
+        scratchVRes = vRes;
+        sBufMask = new float[n];
+        sBufR = new float[n];
+        sBufG = new float[n];
+        sBufB = new float[n];
+        sSumMask = new float[n];
+        sSumR = new float[n];
+        sSumG = new float[n];
+        sSumB = new float[n];
+        sBoxH = new float[n];
+        sBoxPre = new float[vRes + 1];
+        sOutPixels = new int[n];
+    }
+
     @Override
     public void render(LedFacadeBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource multiBufferSource, int packedLight, int packedOverlay) {
+        if (be.getLevel() == null) {
+            return;
+        }
         Direction front = be.getBlockState().getValue(HorizontalDirectionalBlock.FACING).getOpposite();
         Matrix4f matrix = poseStack.last().pose();
         int worldLight = LevelRenderer.getLightColor(be.getLevel(), be.getBlockPos());
@@ -85,16 +125,12 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
             case EAST  -> { ox = 1 - depth;  oy = 1; oz = 1;         rx = 0;  rz = -1; nx = 1;  nz = 0; }
             default    -> { ox = 1;          oy = 1; oz = depth;     rx = -1; rz = 0;  nx = 0;  nz = -1; } // NORTH
         }
-        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu0, oy - pv0, oz + rz * pu0, tu0, tv0); // haut-gauche
-        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu1, oy - pv0, oz + rz * pu1, tu1, tv0); // haut-droite
-        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu1, oy - pv1, oz + rz * pu1, tu1, tv1); // bas-droite
-        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu0, oy - pv1, oz + rz * pu0, tu0, tv1); // bas-gauche
+        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu0, oy - pv0, oz + rz * pu0, tu0, tv0);
+        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu1, oy - pv0, oz + rz * pu1, tu1, tv0);
+        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu1, oy - pv1, oz + rz * pu1, tu1, tv1);
+        vertex(vc, m, light, entityFormat, nx, nz, ox + rx * pu0, oy - pv1, oz + rz * pu0, tu0, tv1);
     }
 
-    /**
-     * {@code entityFormat=true} → format entité (ombrage diffus) pour les éteints ; {@code false}
-     * → POSITION_COLOR_TEX_LIGHTMAP (sans ombrage) pour les allumés (couleurs pleines).
-     */
     private void vertex(VertexConsumer vc, Matrix4f m, int light, boolean entityFormat, float nx, float nz,
                         float x, float y, float z, float u, float v) {
         var vb = vc.addVertex(m, x, y, z).setColor(255, 255, 255, 255).setUv(u, v);
@@ -105,7 +141,6 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
         }
     }
 
-    // Requis par la classe abstraite mais inutilisés (le rendu passe entièrement par render()).
     @Override
     public void renderModel(LedFacadeBlockEntity be, PoseStack poseStack, VertexConsumer vertexConsumer,
                             Direction facing, float partialTicks, boolean isFlipped, BlockState blockState,
@@ -147,7 +182,7 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
 
     private Panel acquirePanel(LedFacadeBlockEntity be) {
         BlockPos pos = be.getBlockPos();
-        int res = be.getResolution();
+        int res = Math.max(1, be.getResolution());
         int sm = be.getSmoothing();
         int scale = scaleFor(sm);
         int vRes = Math.min(res * scale, MAX_VRES);
@@ -194,86 +229,86 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
         return panel;
     }
 
-    /**
-     * Génère la texture (natif ABGR, taille {@code vRes}) par lissage morphologique du motif :
-     * suréchantillonnage puis flou box du masque + seuil (arrondit/relie), couleur moyennée sur
-     * les LED contributrices. {@code lit=false} → gris éteint ; {@code lit=true} → couleur DMX.
-     */
     private int[] buildSmoothed(LedFacadeBlockEntity be, int res, int scale, int vRes,
                                 int radius, float threshold, boolean lit) {
-        float[] mask = new float[vRes * vRes];
-        float[] mr = lit ? new float[vRes * vRes] : null;
-        float[] mg = lit ? new float[vRes * vRes] : null;
-        float[] mb = lit ? new float[vRes * vRes] : null;
+        ensureScratch(vRes);
+        Arrays.fill(sBufMask, 0f);
+        Arrays.fill(sOutPixels, 0);
+        if (lit) {
+            Arrays.fill(sBufR, 0f);
+            Arrays.fill(sBufG, 0f);
+            Arrays.fill(sBufB, 0f);
+        }
 
         for (int vy = 0; vy < vRes; vy++) {
+            int sy = (vy * res) / vRes;
+            int rowBase = vy * vRes;
+            int srcRow = sy * res;
             for (int vx = 0; vx < vRes; vx++) {
-                int idx = (vy / scale) * res + (vx / scale);
-                boolean on;
+                int idx = srcRow + (vx * res) / vRes;
                 if (lit) {
                     int argb = be.getPixelArgb(idx);
-                    on = be.isPixelActive(idx) && (argb & 0xFFFFFF) != 0;
-                    if (on) {
-                        int p = vy * vRes + vx;
-                        mask[p] = 1f;
-                        mr[p] = (argb >> 16) & 0xFF;
-                        mg[p] = (argb >> 8) & 0xFF;
-                        mb[p] = argb & 0xFF;
+                    if (be.isPixelActive(idx) && (argb & 0xFFFFFF) != 0) {
+                        int p = rowBase + vx;
+                        sBufMask[p] = 1f;
+                        sBufR[p] = (argb >> 16) & 0xFF;
+                        sBufG[p] = (argb >> 8) & 0xFF;
+                        sBufB[p] = argb & 0xFF;
                     }
-                } else {
-                    on = be.isPixelActive(idx);
-                    if (on) {
-                        mask[vy * vRes + vx] = 1f;
-                    }
+                } else if (be.isPixelActive(idx)) {
+                    sBufMask[rowBase + vx] = 1f;
                 }
             }
         }
 
-        int[] out = new int[vRes * vRes];
         if (scale == 1 || radius <= 0) {
-            // Net : aucun lissage.
-            for (int p = 0; p < out.length; p++) {
-                if (mask[p] > 0) {
-                    out[p] = lit ? nativeAbgr((int) mr[p], (int) mg[p], (int) mb[p]) : OFF_GREY;
+            int len = vRes * vRes;
+            for (int p = 0; p < len; p++) {
+                if (sBufMask[p] > 0f) {
+                    sOutPixels[p] = lit ? nativeAbgr((int) sBufR[p], (int) sBufG[p], (int) sBufB[p]) : OFF_GREY;
                 }
             }
-            return out;
+            return sOutPixels;
         }
 
-        // Sommes fenêtrées séparables (préfixes) : coût indépendant du rayon.
-        float[] sMask = boxSum(mask, vRes, radius);
-        float[] sR = lit ? boxSum(mr, vRes, radius) : null;
-        float[] sG = lit ? boxSum(mg, vRes, radius) : null;
-        float[] sB = lit ? boxSum(mb, vRes, radius) : null;
+        boxSum(sBufMask, sSumMask, vRes, radius);
+        if (lit) {
+            boxSum(sBufR, sSumR, vRes, radius);
+            boxSum(sBufG, sSumG, vRes, radius);
+            boxSum(sBufB, sSumB, vRes, radius);
+        }
 
         for (int vy = 0; vy < vRes; vy++) {
             int loy = Math.max(0, vy - radius), hiy = Math.min(vRes - 1, vy + radius);
+            int yCount = hiy - loy + 1;
+            int row = vy * vRes;
             for (int vx = 0; vx < vRes; vx++) {
-                int o = vy * vRes + vx;
+                int o = row + vx;
                 int lox = Math.max(0, vx - radius), hix = Math.min(vRes - 1, vx + radius);
-                int count = (hix - lox + 1) * (hiy - loy + 1);
-                float coverage = sMask[o] / count;
+                int count = (hix - lox + 1) * yCount;
+                float coverage = sSumMask[o] / count;
                 if (coverage >= threshold) {
                     if (lit) {
-                        float wsum = sMask[o];
-                        out[o] = wsum > 0
-                                ? nativeAbgr((int) (sR[o] / wsum), (int) (sG[o] / wsum), (int) (sB[o] / wsum))
+                        float wsum = sSumMask[o];
+                        sOutPixels[o] = wsum > 0f
+                                ? nativeAbgr((int) (sSumR[o] / wsum), (int) (sSumG[o] / wsum), (int) (sSumB[o] / wsum))
                                 : nativeAbgr(255, 255, 255);
                     } else {
-                        out[o] = OFF_GREY;
+                        sOutPixels[o] = OFF_GREY;
                     }
                 }
             }
         }
-        return out;
+        return sOutPixels;
     }
 
-    /** Somme box (2r+1)² séparable via préfixes — O(V²), indépendant du rayon. */
-    private float[] boxSum(float[] src, int vRes, int r) {
-        float[] h = new float[vRes * vRes];
-        float[] pre = new float[vRes + 1];
+    /** Somme box (2r+1)² séparable via préfixes — O(V²), indépendant du rayon, zéro allocation. */
+    private static void boxSum(float[] src, float[] out, int vRes, int r) {
+        float[] h = sBoxH;
+        float[] pre = sBoxPre;
         for (int y = 0; y < vRes; y++) {
             int row = y * vRes;
+            pre[0] = 0f;
             for (int x = 0; x < vRes; x++) {
                 pre[x + 1] = pre[x] + src[row + x];
             }
@@ -282,9 +317,8 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
                 h[row + x] = pre[hi + 1] - pre[lo];
             }
         }
-        float[] out = new float[vRes * vRes];
         for (int x = 0; x < vRes; x++) {
-            pre[0] = 0;
+            pre[0] = 0f;
             for (int y = 0; y < vRes; y++) {
                 pre[y + 1] = pre[y] + h[y * vRes + x];
             }
@@ -293,26 +327,26 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
                 out[y * vRes + x] = pre[hi + 1] - pre[lo];
             }
         }
-        return out;
     }
 
     private static int nativeAbgr(int r, int g, int b) {
-        return 0xFF000000 | (b << 16) | (g << 8) | r; // ARGB → ABGR natif
+        return 0xFF000000 | (b << 16) | (g << 8) | r;
     }
 
-    private void writeInts(DynamicTexture texture, int[] px, int vRes) {
+    private static void writeInts(DynamicTexture texture, int[] px, int vRes) {
         NativeImage image = texture.getPixels();
         if (image == null) {
             return;
         }
         for (int y = 0; y < vRes; y++) {
+            int row = y * vRes;
             for (int x = 0; x < vRes; x++) {
-                image.setPixelRGBA(x, y, px[y * vRes + x]);
+                image.setPixelRGBA(x, y, px[row + x]);
             }
         }
     }
 
-    private void sweep() {
+    private static void sweep() {
         frame++;
         if (frame % 200 != 0 || panels.isEmpty()) {
             return;
@@ -327,10 +361,12 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
         }
     }
 
-    private void release(Panel panel) {
-        var tm = Minecraft.getInstance().getTextureManager();
-        if (panel.offLocation != null) tm.release(panel.offLocation);
-        if (panel.litLocation != null) tm.release(panel.litLocation);
+    private static void release(Panel panel) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getTextureManager() != null) {
+            if (panel.offLocation != null) mc.getTextureManager().release(panel.offLocation);
+            if (panel.litLocation != null) mc.getTextureManager().release(panel.litLocation);
+        }
         if (panel.offTexture != null) panel.offTexture.close();
         if (panel.litTexture != null) panel.litTexture.close();
     }

@@ -5,51 +5,87 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
+import java.lang.reflect.Method;
 import java.util.UUID;
 
 /**
- * Accès runtime aux réseaux Theatrical (package non exposé sur le classpath common).
+ * Runtime access to Theatrical's network data (cached reflection handles).
  */
 public final class TheatricalNetworkAccess {
+
+    private static final boolean AVAILABLE;
+    private static final Method GET_INSTANCE;
+    private static final Method GET_NETWORK;
+    private static final Method GET_MEMBERS;
+    private static final Method IS_MEMBER;
+    private static final Method GET_NAME;
+
+    static {
+        Method getInstance = null;
+        Method getNetwork = null;
+        Method getMembers = null;
+        Method isMember = null;
+        Method getName = null;
+        boolean ok = false;
+        try {
+            Class<?> dataClass = Class.forName("dev.imabad.theatrical.networks.TheatricalNetworkData");
+            getInstance = dataClass.getMethod("getInstance", ServerLevel.class);
+            getNetwork = dataClass.getMethod("getNetwork", UUID.class);
+            Class<?> networkClass = getNetwork.getReturnType();
+            getMembers = networkClass.getMethod("members");
+            isMember = getMembers.getReturnType().getMethod("isMember", UUID.class);
+            getName = networkClass.getMethod("name");
+            ok = true;
+        } catch (ReflectiveOperationException ignored) {
+        }
+        AVAILABLE = ok;
+        GET_INSTANCE = getInstance;
+        GET_NETWORK = getNetwork;
+        GET_MEMBERS = getMembers;
+        IS_MEMBER = isMember;
+        GET_NAME = getName;
+    }
 
     private TheatricalNetworkAccess() {
     }
 
     public static boolean canPlayerConfigure(Player player, Level level, UUID networkId) {
-        if (networkId.equals(UUIDUtil.NULL) || !(level instanceof ServerLevel serverLevel)) {
+        if (!AVAILABLE || networkId == null || networkId.equals(UUIDUtil.NULL) || !(level instanceof ServerLevel serverLevel)) {
             return true;
         }
         try {
-            Object networkData = Class.forName("dev.imabad.theatrical.networks.TheatricalNetworkData")
-                    .getMethod("getInstance", ServerLevel.class)
-                    .invoke(null, serverLevel);
-            Object network = networkData.getClass().getMethod("getNetwork", UUID.class).invoke(networkData, networkId);
+            Object networkData = GET_INSTANCE.invoke(null, serverLevel);
+            if (networkData == null) {
+                return true;
+            }
+            Object network = GET_NETWORK.invoke(networkData, networkId);
             if (network == null) {
                 return true;
             }
-            Object members = network.getClass().getMethod("members").invoke(network);
-            return (boolean) members.getClass().getMethod("isMember", UUID.class).invoke(members, player.getUUID());
+            Object members = GET_MEMBERS.invoke(network);
+            return (boolean) IS_MEMBER.invoke(members, player.getUUID());
         } catch (ReflectiveOperationException ignored) {
             return true;
         }
     }
 
     public static String getNetworkName(Level level, UUID networkId) {
-        if (networkId.equals(UUIDUtil.NULL)) {
+        if (networkId == null || networkId.equals(UUIDUtil.NULL)) {
             return "—";
         }
-        if (!(level instanceof ServerLevel serverLevel)) {
+        if (!AVAILABLE || !(level instanceof ServerLevel serverLevel)) {
             return networkId.toString();
         }
         try {
-            Object networkData = Class.forName("dev.imabad.theatrical.networks.TheatricalNetworkData")
-                    .getMethod("getInstance", ServerLevel.class)
-                    .invoke(null, serverLevel);
-            Object network = networkData.getClass().getMethod("getNetwork", UUID.class).invoke(networkData, networkId);
+            Object networkData = GET_INSTANCE.invoke(null, serverLevel);
+            if (networkData == null) {
+                return "Unknown";
+            }
+            Object network = GET_NETWORK.invoke(networkData, networkId);
             if (network == null) {
                 return "Unknown";
             }
-            return (String) network.getClass().getMethod("name").invoke(network);
+            return (String) GET_NAME.invoke(network);
         } catch (ReflectiveOperationException ignored) {
             return networkId.toString();
         }

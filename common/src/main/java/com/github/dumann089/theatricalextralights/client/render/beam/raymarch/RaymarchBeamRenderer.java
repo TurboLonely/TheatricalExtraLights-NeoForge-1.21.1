@@ -5,8 +5,8 @@ import com.github.dumann089.theatricalextralights.client.render.beam.BeamRenderD
 import com.github.dumann089.theatricalextralights.client.render.beam.FramingShutterRender;
 import com.github.dumann089.theatricalextralights.client.render.beam.VolumetricBeamRenderer;
 import com.github.dumann089.theatricalextralights.client.render.beam.shadow.BeamShadowOccluders;
-import com.github.dumann089.theatricalextralights.util.FramingShutterState;
 import com.github.dumann089.theatricalextralights.config.TheatricalExtraLightsConfig;
+import com.github.dumann089.theatricalextralights.util.FramingShutterState;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -20,6 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -35,10 +36,13 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
 
     private final BeamSlot[] slots = new BeamSlot[MAX_BEAMS];
     private final int[] drawOrder = new int[MAX_BEAMS];
+    private final int[] fixtureFacetCount = new int[MAX_BEAMS];
     private int activeBeamCount = 0;
 
     private final Vector4f tmpVec = new Vector4f();
     private final Matrix4f invProj = new Matrix4f();
+    private final Matrix4f worldRelMat = new Matrix4f();
+    private final Matrix4f viewMat = new Matrix4f();
     private final Vector3f originVS = new Vector3f();
     private final Vector3f dirVS = new Vector3f();
     private final Vector3f uVS = new Vector3f();
@@ -54,6 +58,10 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         INSTANCE.enqueue(data);
     }
 
+    public static boolean hasPendingBeams() {
+        return INSTANCE.activeBeamCount > 0;
+    }
+
     private void enqueue(BeamRenderData data) {
         if (!TheatricalExtraLightsConfig.isVolumetricBeamEnabled() || data.intensity() <= 0.0f) {
             return;
@@ -64,6 +72,7 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
 
         if (this.activeBeamCount == 0) {
             SceneDepthCopy.beginFrame();
+            BeamShadowOccluders.beginFrame();
             LazyRenderers.addLazyRender(this);
         }
 
@@ -77,6 +86,14 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         float scanLen = hitBlock ? data.scanLen() + 2.5f : maxDist;
         if (scanLen <= 0.0f) {
             return;
+        }
+
+        int facetId = 0;
+        long packedPos = data.fixturePos() != null ? data.fixturePos().asLong() : 0L;
+        for (int i = 0; i < this.activeBeamCount; i++) {
+            if (slots[i].fixturePos != null && slots[i].fixturePos.asLong() == packedPos) {
+                facetId++;
+            }
         }
 
         BeamSlot s = slots[this.activeBeamCount];
@@ -95,8 +112,8 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         s.tanHalfAngle = data.tanHalfAngle();
         s.scanLen = scanLen;
         s.baseRadius = data.baseRadius();
-        s.widthScale = data.widthScale();
-        s.heightScale = data.heightScale();
+        s.widthScale = Math.max(data.widthScale(), 0.05f);
+        s.heightScale = Math.max(data.heightScale(), 0.05f);
         s.color = data.color();
         s.intensity = data.intensity();
         s.goboTexture = data.goboTexture() != null ? data.goboTexture() : OPEN_GOBO;
@@ -110,6 +127,7 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         s.localOriginX = (float) data.origin().x;
         s.localOriginY = (float) data.origin().y;
         s.localOriginZ = (float) data.origin().z;
+        fixtureFacetCount[this.activeBeamCount] = facetId;
         this.activeBeamCount++;
     }
 
@@ -153,46 +171,61 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
 
             poseStack.pushPose();
             poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
-            Matrix4f viewMat = new Matrix4f(poseStack.last().pose());
+            // In MC 1.21.1, RenderLevelStageEvent's PoseStack is identity while camera rotation
+            // resides in RenderSystem.getModelViewMatrix(). Keep worldRelMat for proxy vertices
+            // (the vertex shader multiplies by ModelViewMat), and compose viewMat = ModelViewMat * worldRelMat
+            // for fragment-shader view-space uniforms so they match InvProjMat and SceneDepthCopy!
+            worldRelMat.set(poseStack.last().pose());
+            viewMat.set(RenderSystem.getModelViewMatrix()).mul(worldRelMat);
+
+            ShaderInstance shader = ModShaders.beamRaymarchShader;
+            int depthTex = SceneDepthCopy.getDepthTextureId();
+
+            // Set per-frame uniforms once outside the beam loop
+            shader.safeGetUniform("InvProjMat").set(invProj);
+            shader.safeGetUniform("Density").set(density);
+            shader.safeGetUniform("MaxAlpha").set(maxAlpha);
+            shader.safeGetUniform("Brightness").set(brightness);
+            shader.safeGetUniform("Anisotropy").set(anisotropy);
+            shader.safeGetUniform("DustAmount").set(dust);
+            shader.safeGetUniform("Time").set(time);
+            shader.safeGetUniform("Ambient").set(daylight);
+            shader.safeGetUniform("ScreenSize").set(screenW, screenH);
 
             for (int n = 0; n < activeBeamCount; n++) {
-                BeamSlot s = slots[drawOrder[n]];
+                int slotIdx = drawOrder[n];
+                BeamSlot s = slots[slotIdx];
 
+                float endRadius = Math.max(s.baseRadius + s.scanLen * Math.max(s.tanHalfAngle, 1.0e-4f), 0.05f)
+                        * Math.max(s.widthScale, s.heightScale);
+
+                // Bounding sphere behind-camera cull (accounts for cone width!)
                 double midX = s.originX + s.dirX * s.scanLen * 0.5;
                 double midY = s.originY + s.dirY * s.scanLen * 0.5;
                 double midZ = s.originZ + s.dirZ * s.scanLen * 0.5;
                 double dx = midX - camPos.x;
                 double dy = midY - camPos.y;
                 double dz = midZ - camPos.z;
-                if (dx * look.x() + dy * look.y() + dz * look.z() < -s.scanLen) {
+                double boundRadius = Math.hypot(s.scanLen * 0.5, endRadius) + 1.0;
+                if (dx * look.x() + dy * look.y() + dz * look.z() < -boundRadius) {
                     continue;
                 }
 
                 int beamSteps = lodStepCount(steps, s, camPos);
-
-                ShaderInstance shader = ModShaders.beamRaymarchShader;
-                if (shader == null) {
-                    continue;
-                }
 
                 transformPoint(viewMat, s.originX, s.originY, s.originZ, originVS);
                 transformDir(viewMat, s.dirX, s.dirY, s.dirZ, dirVS);
                 transformDir(viewMat, s.uX, s.uY, s.uZ, uVS);
                 transformDir(viewMat, s.vX, s.vY, s.vZ, vVS);
 
-                float endRadius = Math.max(s.baseRadius, s.scanLen * Math.max(s.tanHalfAngle, 1.0e-4f));
-                endRadius *= Math.max(s.widthScale, s.heightScale);
-
-                shader.safeGetUniform("InvProjMat").set(invProj);
                 shader.safeGetUniform("BeamOrigin").set(originVS.x, originVS.y, originVS.z);
                 shader.safeGetUniform("BeamDir").set(dirVS.x, dirVS.y, dirVS.z);
                 shader.safeGetUniform("AxisU").set(uVS.x, uVS.y, uVS.z);
                 shader.safeGetUniform("AxisV").set(vVS.x, vVS.y, vVS.z);
-                // Repere monde : la haze est fixe dans la salle, c'est le faisceau qui la traverse.
-                shader.safeGetUniform("BeamOriginW").set((float) s.originX, (float) s.originY, (float) s.originZ);
-                shader.safeGetUniform("BeamDirW").set((float) s.dirX, (float) s.dirY, (float) s.dirZ);
-                shader.safeGetUniform("AxisUW").set((float) s.uX, (float) s.uY, (float) s.uZ);
-                shader.safeGetUniform("AxisVW").set((float) s.vX, (float) s.vY, (float) s.vZ);
+                shader.safeGetUniform("BeamOriginW").set(s.originX, s.originY, s.originZ);
+                shader.safeGetUniform("BeamDirW").set(s.dirX, s.dirY, s.dirZ);
+                shader.safeGetUniform("AxisUW").set(s.uX, s.uY, s.uZ);
+                shader.safeGetUniform("AxisVW").set(s.vX, s.vY, s.vZ);
                 shader.safeGetUniform("TanHalfAngle").set(s.tanHalfAngle);
                 shader.safeGetUniform("BeamLength").set(s.scanLen);
                 shader.safeGetUniform("BaseRadius").set(s.baseRadius);
@@ -203,62 +236,43 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
                 float cb = (s.color & 0xFF) / 255f;
                 shader.safeGetUniform("BeamColor").set(cr, cg, cb);
                 shader.safeGetUniform("Intensity").set(s.intensity);
-                shader.safeGetUniform("Density").set(density);
-                shader.safeGetUniform("MaxAlpha").set(maxAlpha);
-                shader.safeGetUniform("Brightness").set(brightness);
-                shader.safeGetUniform("Anisotropy").set(anisotropy);
                 shader.safeGetUniform("FadeLength").set(s.hitBlock ? 0.0f : fadeLen);
-                shader.safeGetUniform("DustAmount").set(dust);
                 shader.safeGetUniform("GoboRotation").set(s.goboRotation);
                 shader.safeGetUniform("WheelTransition").set(s.wheelTransition);
+                shader.safeGetUniform("StepCount").set(beamSteps);
                 FramingShutterRender.applyUniforms(shader, s.shutters);
                 applyAnimationUniforms(shader, s.animation);
+
                 BeamShadowOccluders.Snapshot shadows = null;
                 if (TheatricalExtraLightsConfig.isBeamShadowsEnabled() && mc.level != null) {
                     shadows = BeamShadowOccluders.get(mc.level, s.fixturePos,
-                            new Vec3(s.originX, s.originY, s.originZ), new Vec3(s.dirX, s.dirY, s.dirZ),
-                            s.scanLen, endRadius);
+                            new Vec3(s.originX, s.originY, s.originZ),
+                            new Vec3(s.dirX, s.dirY, s.dirZ),
+                            new Vec3(s.uX, s.uY, s.uZ),
+                            new Vec3(s.vX, s.vY, s.vZ),
+                            s.scanLen, s.tanHalfAngle, s.baseRadius,
+                            s.widthScale, s.heightScale, partialTick,
+                            fixtureFacetCount[slotIdx]);
                 }
                 applyShadowUniforms(shader, shadows);
-                shader.safeGetUniform("Time").set(time);
-                shader.safeGetUniform("Ambient").set(daylight);
-                shader.safeGetUniform("ScreenSize").set(screenW, screenH);
-                shader.safeGetUniform("StepCount").set(beamSteps);
-
-                int depthTex = SceneDepthCopy.getDepthTextureId();
 
                 RenderType renderType = ModShaders.getRaymarchRenderType(s.goboTexture);
                 renderType.setupRenderState();
-
                 RenderSystem.setShader(() -> shader);
 
                 RenderSystem.setShaderTexture(0, s.goboTexture);
-                int goboTex = RenderSystem.getShaderTexture(0);
-                shader.setSampler("Sampler0", goboTex);
-
                 RenderSystem.setShaderTexture(1, depthTex);
-                shader.setSampler("Sampler1", depthTex);
-
                 RenderSystem.setShaderTexture(2, s.nextGoboTexture);
-                int nextGoboTex = RenderSystem.getShaderTexture(2);
-                shader.setSampler("Sampler2", nextGoboTex);
-
                 RenderSystem.setShaderTexture(3, s.animation != null ? s.animation.texture() : OPEN_GOBO);
-                shader.setSampler("Sampler3", RenderSystem.getShaderTexture(3));
-
                 if (shadows != null) {
                     RenderSystem.setShaderTexture(4, shadows.textureId());
-                    shader.setSampler("Sampler4", shadows.textureId());
                 } else {
                     RenderSystem.setShaderTexture(4, OPEN_GOBO);
-                    shader.setSampler("Sampler4", RenderSystem.getShaderTexture(4));
                 }
-
-                shader.apply();
 
                 Tesselator tess = Tesselator.getInstance();
                 BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-                drawConeProxy(bb, viewMat, s, endRadius);
+                drawConeProxy(bb, worldRelMat, s, endRadius);
                 BufferUploader.drawWithShader(bb.buildOrThrow());
                 renderType.clearRenderState();
             }
@@ -269,7 +283,6 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         }
     }
 
-    /** Uniforms de la roue d'animation : {@code AnimEnabled}, {@code AnimAngle}, {@code AnimOffset}. */
     public static void applyAnimationUniforms(ShaderInstance shader, BeamRenderData.Animation anim) {
         if (anim == null) {
             shader.safeGetUniform("AnimEnabled").set(0.0f);
@@ -282,7 +295,6 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         shader.safeGetUniform("AnimOffset").set(anim.offset());
     }
 
-    /** Uniforms des ombres : grille de blocs et boites d'entites, ou desactive si {@code snap} est null. */
     public static void applyShadowUniforms(ShaderInstance shader, BeamShadowOccluders.Snapshot snap) {
         if (snap == null) {
             shader.safeGetUniform("ShadowEnabled").set(0.0f);
@@ -290,9 +302,8 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
             return;
         }
         shader.safeGetUniform("ShadowEnabled").set(1.0f);
-        shader.safeGetUniform("VoxelOrigin").set((float) snap.gridOrigin().x, (float) snap.gridOrigin().y, (float) snap.gridOrigin().z);
-        shader.safeGetUniform("VoxelCell").set(snap.cell());
-        shader.safeGetUniform("VoxelSize").set((float) snap.size());
+        shader.safeGetUniform("VoxelCell").set(snap.maxDist());
+        shader.safeGetUniform("VoxelSize").set((float) snap.res());
         int n = Math.min(BeamShadowOccluders.MAX_BOXES, snap.boxes().size());
         shader.safeGetUniform("OccCount").set((float) n);
         for (int i = 0; i < n; i++) {
@@ -325,8 +336,8 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
     }
 
     /**
-     * Quality setting, then distance LOD. Close to the cone the fullscreen pass
-     * covers most pixels so samples drop; far beams drop too because they are thin.
+     * Smooth distance LOD without starving close-up beams of samples (avoids banding/checkerboard
+     * when looking up into wide beams like LED Fountain).
      */
     private static int lodStepCount(int qualitySteps, BeamSlot s, Vec3 camPos) {
         double ox = camPos.x - (double) s.originX;
@@ -339,14 +350,14 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         double pz = s.originZ + s.dirZ * t - camPos.z;
         double radial = Math.sqrt(px * px + py * py + pz * pz);
         float scale = Math.max(s.widthScale, s.heightScale);
-        double radius = Math.max((double) s.baseRadius, t * (double) Math.max(s.tanHalfAngle, 1.0e-4f)) * (double) scale;
+        double radius = (s.baseRadius + t * (double) Math.max(s.tanHalfAngle, 1.0e-4f)) * (double) scale;
         double distToVolume = Math.max(0.0, radial - radius);
 
         int beamSteps = qualitySteps;
         if (distToVolume < 2.0) {
-            beamSteps = Math.max(4, qualitySteps / 4);
+            beamSteps = Math.max(10, (qualitySteps * 3) / 5);
         } else if (distToVolume < 8.0) {
-            beamSteps = Math.max(4, (qualitySteps * 2) / 5);
+            beamSteps = Math.max(10, (qualitySteps * 4) / 5);
         }
 
         double mx = s.originX + s.dirX * s.scanLen * 0.5 - camPos.x;
@@ -354,9 +365,9 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         double mz = s.originZ + s.dirZ * s.scanLen * 0.5 - camPos.z;
         double distSq = mx * mx + my * my + mz * mz;
         if (distSq > 96.0 * 96.0) {
-            beamSteps = Math.min(beamSteps, Math.max(6, qualitySteps / 3));
+            beamSteps = Math.min(beamSteps, Math.max(8, qualitySteps / 3));
         } else if (distSq > 48.0 * 48.0) {
-            beamSteps = Math.min(beamSteps, Math.max(8, qualitySteps / 2));
+            beamSteps = Math.min(beamSteps, Math.max(10, qualitySteps / 2));
         }
         return beamSteps;
     }
@@ -385,7 +396,7 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
 
     private static void drawConeProxy(BufferBuilder vc, Matrix4f mat, BeamSlot s, float endRadius) {
         float startR = Math.max(s.baseRadius, 0.05f) * Math.max(s.widthScale, s.heightScale);
-        float pad = Math.max(startR, endRadius) * 1.15f + 0.25f;
+        float pad = Math.max(startR, endRadius) * 1.15f + 0.35f;
 
         float ox = s.originX;
         float oy = s.originY;
@@ -444,7 +455,7 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         public FramingShutterState.Snapshot shutters;
         public BeamRenderData.Animation animation;
         public boolean hitBlock;
-        public net.minecraft.core.BlockPos fixturePos;
+        public BlockPos fixturePos;
         public float localOriginX, localOriginY, localOriginZ;
     }
 }

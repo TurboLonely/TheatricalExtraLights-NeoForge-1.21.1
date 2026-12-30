@@ -39,7 +39,7 @@ public final class StrobeRenderHelper {
     public static void markSectionDirty(BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.levelRenderer != null) {
-            mc.levelRenderer.setSectionDirtyWithNeighbors(pos.getX(), pos.getY(), pos.getZ());
+            mc.levelRenderer.setSectionDirtyWithNeighbors(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
         }
     }
 }

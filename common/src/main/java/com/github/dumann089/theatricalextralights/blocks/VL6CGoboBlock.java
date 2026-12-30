@@ -100,22 +100,25 @@ public class VL6CGoboBlock extends ExtraLightsLightBlock {
 
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if(super.useItemOn(stack, state, level, pos, player, hand, hit) == ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
-            if (level.isClientSide) {
-                if (player.isCrouching()) {
-                    if (TheatricalClient.DEBUG_BLOCKS.contains(pos)) {
-                        TheatricalClient.DEBUG_BLOCKS.remove(pos);
-                    } else {
-                        TheatricalClient.DEBUG_BLOCKS.add(pos);
-                    }
-                    return ItemInteractionResult.SUCCESS;
+        ItemInteractionResult base = super.useItemOn(stack, state, level, pos, player, hand, hit);
+        if (base != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+            return base;
+        }
+        if (level.isClientSide) {
+            if (player.isCrouching()) {
+                if (TheatricalClient.DEBUG_BLOCKS.contains(pos)) {
+                    TheatricalClient.DEBUG_BLOCKS.remove(pos);
+                } else {
+                    TheatricalClient.DEBUG_BLOCKS.add(pos);
                 }
-            } else {
-                new com.github.dumann089.theatricalextralights.net.OpenExtraLightsScreenPacket(
+            }
+            return ItemInteractionResult.SUCCESS;
+        }
+        if (!player.isCrouching()) {
+            new com.github.dumann089.theatricalextralights.net.OpenExtraLightsScreenPacket(
                         pos,
                         com.github.dumann089.theatricalextralights.TheatricalExtraLightsScreens.CHANNEL_MENU
                 ).sendTo((ServerPlayer) player);
-            }
         }
         return ItemInteractionResult.SUCCESS;
     }

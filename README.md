@@ -36,28 +36,39 @@ Work done in this port, on top of the upstream sources:
   `common` + `neoforge` are built.
 - Completed the Minecraft 1.20.1 → 1.21.1 API migration (rendering / vertex API, data components,
   `RegistryFriendlyByteBuf`-based networking, screen input handling, and more).
-- Reworked the networking layer for the NeoForge payload system.
+- Reworked the networking layer for the NeoForge payload system (including dedicated-server S2C
+  payload registration and gobo upload sanitization / bounds validation).
+- Rebuilt volumetric beam & gobo depth-shadow rendering for NeoForge 1.21.1: replaced the coarse
+  3D voxel grid with a 64×64 light-space exact block-depth shadow map, fixed MC 1.21.1
+  `RenderLevelStageEvent` camera/modelview matrix alignment, post-translucent scene depth capture,
+  and all missing blockstate/particle/model textures.
+- Fixed dedicated-server crashes across 100+ fixture blocks and water-jet block entities, eliminated
+  Sodium chunk-rebuild thrashing, and optimized laser, water-jet, LED facade, and DMX bridge
+  performance.
 - Removed the optional Shimmer compatibility layer — the `ReloadShaderManager` mixin and its shader
   resource providers were specific to the 1.20.1 rendering stack and no longer apply on 1.21.1.
 
 Upstream features, content, textures and assets are unchanged, except for the addition of a
-built-in Simplified Chinese language file (`assets/theatricalextralights/lang/zh_cn.json`).
+built-in Simplified Chinese language file (`assets/theatricalextralights/lang/zh_cn.json`) and fixes
+for missing particle/model/blockstate assets.
 
 ---
 
-## Known issues
+## Known issues & notes
 
-This port is a work in progress and **is not bug-free**. The problems listed below are known and
-**currently unresolved** — they could not be fixed due to the maintainer's current ability level.
-They are documented here for transparency.
+All three previously documented LED Fountain issues from `1.4.12` (wall-leaking / double entity
+shadows, fullscreen top-of-screen rendering artifacts, and missing purple/black particle/model
+textures) have been **fixed in `1.4.12.1`**.
 
-| # | Issue |
-|---|---|
-| 1 | **Beam shadows are approximate — seen on the LED Fountain.** The occlusion data used by the volumetric beam and the gobo projector is a coarse voxel grid plus up to 8 entity boxes. An entity's shadow can pass **through a wall** and land on a surface behind it (for example on water), and a single entity can show **two shadows at once**. So far this has only been observed with the **LED Fountain**; no other fixture is currently affected. |
-| 2 | **Rendering artifacts at the top of the screen when facing a light — seen on the LED Fountain.** In fullscreen, looking up towards the **LED Fountain** while it is irradiating the camera can produce visible artifacts along the top edge of the screen. No other fixture is currently affected. |
-| 3 | **Missing (purple/black) textures in a few places — seen on the LED Fountain**, for example on its block-breaking particles. No other fixture is currently affected. |
+Remaining technical notes:
 
-Bug reports and pull requests for these are welcome, but they are **not** being worked on right now.
+- **Entity shadows per beam:** Dynamic entity shadow casting tracks up to 8 entities per active beam
+  (blocks are occluded with an exact 64×64 light-space depth shadow map).
+- **Iris / Oculus shaderpacks:** When an Iris shaderpack is active, volumetric beams automatically
+  fall back to the legacy slice renderer because custom post-scene shaders cannot read Iris's
+  deferred depth buffer.
+
+If you encounter any new bugs in this port, please open an issue in this repository.
 
 ---
 
@@ -167,23 +178,17 @@ retained, as required by the license. If you redistribute this or a modified ver
 
 **本移植版改动：** 移除 Fabric / Forge 模块（仅保留 NeoForge）、移除可选的 Shimmer 兼容层
 （`ReloadShaderManager` 注入及其着色器资源类，仅适用于 1.20.1 渲染栈）、完成 1.21.1 API
-迁移、重做网络层。除新增简体中文语言文件外，模组内容与材质资源均未改动。
+迁移与网络层重做、重做体积光束与 Gobo 深度阴影渲染管线、补全所有缺失材质/方块状态，并进行了
+专用服务器兼容性、安全性与 Sodium/渲染性能优化。
 
 **内置汉化：** 本移植版已将简体中文语言文件直接内置进模组 jar
 （`assets/theatricalextralights/lang/zh_cn.json`），把游戏语言设为「简体中文」即自动生效，
 无需再额外安装任何汉化资源包。
 
-**已知问题（尚未解决）：** 本移植版并非无 Bug 版本，下列问题目前**依旧存在**，因个人能力原因
-暂时无法解决，如实说明如下：
+**已知说明：** `1.4.12` 中记录的三项 LED 喷泉问题（光束实体影子穿墙/双影、全屏正对灯光屏幕顶部渲染伪影、
+紫黑格子缺失材质/破坏粒子）均已在 **`1.4.12.1` 中全部修复**。其余技术说明：
 
-1. **光束影子为近似计算（特指 LED 喷泉）**：体积光束与投影光斑使用的遮挡数据，是粗略的体素栅格加最多
-   8 个实体包围盒。实体的影子会**穿墙**落到墙后的表面（例如水面上），并且同一个实体可能出现**两个影子**。
-   目前只在 **LED 喷泉** 上观察到该现象，其他灯具暂无此情况。
-2. **正对灯光时屏幕顶部出现渲染错误（特指 LED 喷泉）**：全屏模式下朝正在照射自己的 **LED 喷泉**
-   方向抬头看，屏幕上方会出现可见的渲染错误。其他灯具暂无此情况。
-3. **个别位置材质缺失（紫黑格子，特指 LED 喷泉）**：目前只在 **LED 喷泉** 上发现，例如其方块破坏
-   粒子。其他灯具暂无此情况。
+- 每束活动光束的动态实体阴影最多跟踪 8 个实体（方块遮挡已改用精确的 64×64 光源空间深度阴影图）。
+- 开启 Iris / Oculus 光影包时，体积光束会自动回退至传统切片渲染（因自定义着色器无法读取光影延迟深度缓冲）。
 
-欢迎通过 Issue 或 PR 协助改进，但以上问题**目前暂不继续处理**。
-
-**反馈：** 本移植版的问题请在本仓库提 Issue，请勿打扰原作者。
+如发现新问题，请在本仓库提交 Issue，请勿打扰原作者。

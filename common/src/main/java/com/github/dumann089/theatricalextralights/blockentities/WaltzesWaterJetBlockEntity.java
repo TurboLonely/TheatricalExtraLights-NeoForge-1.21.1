@@ -214,6 +214,6 @@ public class WaltzesWaterJetBlockEntity extends ExtraLightsLightBlockEntity
 
     @Override
     public String getTranslationKey() {
-        return "block.theatricalextralights.WaltzesWaterJet";
+        return "block.theatricalextralights.waltzes_water_jet";
     }
 }

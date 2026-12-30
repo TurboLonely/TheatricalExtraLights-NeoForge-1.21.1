@@ -34,11 +34,23 @@ import org.joml.Matrix4f;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 public class LaserRenderer extends ExtraLightsRenderer<LaserBlockEntity> {
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
-    // DEBUG: throttle render-side logs to one print every ~120 frames
-    private int renderLogTick = 0;
+
+    private static final class RaycastCache {
+        long gameTime = Long.MIN_VALUE;
+        int pan;
+        int tilt;
+        int patternRaw;
+        int sizeRaw;
+        int ampRaw;
+        int rotRaw;
+        float[] lengths;
+    }
+
+    private final WeakHashMap<LaserBlockEntity, RaycastCache> raycastCache = new WeakHashMap<>();
 
     public LaserRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
@@ -147,7 +159,8 @@ public class LaserRenderer extends ExtraLightsRenderer<LaserBlockEntity> {
                 if (c2 == 0) c2 = c1;
                 if (c3 == 0) c3 = c2;
 
-                double animTimeSec = (blockEntity.getLevel().getGameTime() + partialTick) / 20.0;
+                long gameTime = blockEntity.getLevel().getGameTime();
+                double animTimeSec = (gameTime + partialTick) / 20.0;
                 LaserPattern pattern = blockEntity.getPattern();
                 List<LaserBeam> beams = pattern.generate(
                         blockEntity.getSizeRaw(),
@@ -158,15 +171,6 @@ public class LaserRenderer extends ExtraLightsRenderer<LaserBlockEntity> {
                         c1, c2, c3
                 );
 
-                renderLogTick++;
-                if (renderLogTick % 120 == 0) {
-                    TheatricalExtraLights.LOGGER.info(
-                            "[LaserRenderer@{}] patternRaw={} selected={} sizeRaw={} ampRaw={} beams={} c1={} c2={} c3={}",
-                            blockEntity.getBlockPos(), blockEntity.getPatternRaw(), pattern.name(),
-                            blockEntity.getSizeRaw(), blockEntity.getAmplitudeRaw(), beams.size(),
-                            Integer.toHexString(c1), Integer.toHexString(c2), Integer.toHexString(c3));
-                }
-
                 int focus = blockEntity.getFocus();
                 float beamWidth = 0.04f + (focus / 255f) * 0.10f;
                 float baseLength = TheatricalExtraLightsConfig.getLaserBeamLength();
@@ -176,77 +180,68 @@ public class LaserRenderer extends ExtraLightsRenderer<LaserBlockEntity> {
                     baseOrigin = new Vec3(baseOrigin.x, 1.0 - baseOrigin.y, baseOrigin.z);
                 }
 
-                float[] effLengths = new float[beams.size()];
-                boolean[] beamHits = new boolean[beams.size()];
-                for (int i = 0; i < beams.size(); i++) {
-                    LaserBeam beam = beams.get(i);
-                    float maxLen = baseLength * (beam.length / 32f);
+                // Cache 400-block world clip raycasts at 20 Hz per laser fixture instead of every render frame.
+                RaycastCache cache = raycastCache.computeIfAbsent(blockEntity, k -> new RaycastCache());
+                int beamCount = beams.size();
+                boolean cacheValid = cache.lengths != null
+                        && cache.lengths.length == beamCount
+                        && cache.gameTime == gameTime
+                        && cache.pan == blockEntity.getPan()
+                        && cache.tilt == blockEntity.getTilt()
+                        && cache.patternRaw == blockEntity.getPatternRaw()
+                        && cache.sizeRaw == blockEntity.getSizeRaw()
+                        && cache.ampRaw == blockEntity.getAmplitudeRaw()
+                        && cache.rotRaw == blockEntity.getRotationRaw();
+                float[] effLengths;
+                if (cacheValid) {
+                    effLengths = cache.lengths;
+                } else {
+                    effLengths = (cache.lengths != null && cache.lengths.length == beamCount)
+                            ? cache.lengths
+                            : new float[beamCount];
                     boolean[] hit = new boolean[1];
-                    effLengths[i] = raycastBeamLengthDebug(blockEntity, beam.yawDeg, beam.pitchDeg, maxLen, hit, null);
-                    beamHits[i] = true;
-                }
-                boolean anyHit = true;
-
-                // 1. CALCULAR EXTREMOS (ENDPOINTS) ACTUALES
-                Vec3[] currentEndpoints = new Vec3[beams.size()];
-                for (int i = 0; i < beams.size(); i++) {
-                    LaserBeam beam = beams.get(i);
-                    currentEndpoints[i] = computeEndpoint(baseOrigin, beam.yawDeg, beam.pitchDeg, effLengths[i]);
-                }
-
-                // 2. RENDERIZADO DE LOS RAYOS PRINCIPALES (¡Ahora va primero!)
-                if (anyHit) {
-                    for (int idx = 0; idx < beams.size(); idx++) {
-                        if (!beamHits[idx]) continue;
-                        LaserBeam beam = beams.get(idx);
-                        renderOneBeam(beamConsumer, poseStack, baseOrigin,
-                                beam.yawDeg, beam.pitchDeg, effLengths[idx], beamWidth,
-                                beam.color, intensity01);
+                    for (int i = 0; i < beamCount; i++) {
+                        LaserBeam beam = beams.get(i);
+                        float maxLen = baseLength * (beam.length / 32f);
+                        effLengths[i] = raycastBeamLengthDebug(blockEntity, beam.yawDeg, beam.pitchDeg, maxLen, hit, null);
                     }
+                    cache.gameTime = gameTime;
+                    cache.pan = blockEntity.getPan();
+                    cache.tilt = blockEntity.getTilt();
+                    cache.patternRaw = blockEntity.getPatternRaw();
+                    cache.sizeRaw = blockEntity.getSizeRaw();
+                    cache.ampRaw = blockEntity.getAmplitudeRaw();
+                    cache.rotRaw = blockEntity.getRotationRaw();
+                    cache.lengths = effLengths;
                 }
 
-                // 3. SISTEMA DE ESTELA ESPACIAL (CANAL 19) (¡Ahora va después!)
-                int persistenceRaw = blockEntity.getPersistenceRaw();
-                if (persistenceRaw > 0 && beams.size() > 1) {
-                    // Escala la opacidad basándose en el valor DMX
-                    float persistAlpha = (persistenceRaw / 255f) * intensity01 * 0.8f;
+                // 1. RENDERIZADO DE LOS RAYOS PRINCIPALES
+                for (int idx = 0; idx < beamCount; idx++) {
+                    LaserBeam beam = beams.get(idx);
+                    renderOneBeam(beamConsumer, poseStack, baseOrigin,
+                            beam.yawDeg, beam.pitchDeg, effLengths[idx], beamWidth,
+                            beam.color, intensity01);
+                }
 
-                    // Si el patrón es cerrado (ej. círculo), conecta el último punto con el primero
-                    int loopLimit = pattern.isClosed() ? beams.size() : beams.size() - 1;
+                // 2. SISTEMA DE ESTELA ESPACIAL (CANAL 19)
+                int persistenceRaw = blockEntity.getPersistenceRaw();
+                if (persistenceRaw > 0 && beamCount > 1) {
+                    Vec3[] currentEndpoints = new Vec3[beamCount];
+                    for (int i = 0; i < beamCount; i++) {
+                        LaserBeam beam = beams.get(i);
+                        currentEndpoints[i] = computeEndpoint(baseOrigin, beam.yawDeg, beam.pitchDeg, effLengths[i]);
+                    }
+                    float persistAlpha = (persistenceRaw / 255f) * intensity01 * 0.8f;
+                    int loopLimit = pattern.isClosed() ? beamCount : beamCount - 1;
 
                     for (int i = 0; i < loopLimit; i++) {
-                        int nextIdx = (i + 1) % beams.size();
+                        int nextIdx = (i + 1) % beamCount;
                         Vec3 pA = currentEndpoints[i];
                         Vec3 pB = currentEndpoints[nextIdx];
                         int color = beams.get(i).color;
 
-                        // Dibuja el plano/cortina de luz desde la base del láser hasta la línea A-B
                         renderCurtain(beamConsumer, poseStack, baseOrigin, pA, pB, color, persistAlpha * 0.35f);
-
-                        // Dibuja el borde conector entre los puntos
                         renderRibbon(beamConsumer, poseStack, pA, pB, beamWidth * 0.5f, color, persistAlpha);
-                    }
-                }
-
-                // 3. RENDERIZADO DE LOS RAYOS PRINCIPALES
-                if (anyHit) {
-                    for (int idx = 0; idx < beams.size(); idx++) {
-                        if (!beamHits[idx]) continue;
-                        LaserBeam beam = beams.get(idx);
-                        renderOneBeam(beamConsumer, poseStack, baseOrigin,
-                                beam.yawDeg, beam.pitchDeg, effLengths[idx], beamWidth,
-                                beam.color, intensity01);
-                    }
-                }
-
-                // 4. RENDERIZADO DE LOS RAYOS PRINCIPALES
-                if (anyHit) {
-                    for (int idx = 0; idx < beams.size(); idx++) {
-                        if (!beamHits[idx]) continue;
-                        LaserBeam beam = beams.get(idx);
-                        renderOneBeam(beamConsumer, poseStack, baseOrigin,
-                                beam.yawDeg, beam.pitchDeg, effLengths[idx], beamWidth,
-                                beam.color, intensity01);
                     }
                 }
 

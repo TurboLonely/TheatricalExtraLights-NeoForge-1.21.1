@@ -1,6 +1,7 @@
 {
 	"credit": "Made with Blockbench",
 	"textures": {
+		"particle": "theatricalextralights:block/led_panel_template",
 		"3": "theatricalextralights:block/led_panel_template"
 	},
 	"elements": [

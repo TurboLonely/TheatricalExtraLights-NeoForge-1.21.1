@@ -92,7 +92,7 @@ public class par56_whiteBlockEntity extends ExtraLightsLightBlockEntity implemen
     public int convertByteToInt(byte val) { return Byte.toUnsignedInt(val); }
 
     @Override
-    public String getTranslationKey() { return "block.theatricalextralights.PAR56_WHITE"; }
+    public String getTranslationKey() { return "block.theatricalextralights.par56_white"; }
 
     @Override
     public int getBasePan() { return 0; }

@@ -1,5 +1,6 @@
 package com.github.dumann089.theatricalextralights.client;
 
+import com.github.dumann089.theatricalextralights.client.blockentities.LedFacadeRenderer;
 import com.github.dumann089.theatricalextralights.util.GlobalGoboManager;
 import dev.architectury.event.events.client.ClientPlayerEvent;
 
@@ -8,6 +9,8 @@ public class ClientEventsHandler {
         ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             CustomGoboLoader.clearCache();
             GlobalGoboManager.getAllMappings().clear();
+            LedFacadeRenderer.clearAll();
+            WaterJetClientEffects.clearCache();
         });
     }
 }

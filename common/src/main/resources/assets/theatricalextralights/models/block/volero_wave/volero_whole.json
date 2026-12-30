@@ -1,6 +1,7 @@
 {
 	"credit": "Made with Blockbench",
 	"textures": {
+		"particle": "theatricalextralights:block/moving_vl2c_body",
 		"9": "theatricalextralights:block/moving_vl2c_body"
 	},
 	"elements": [

@@ -5,7 +5,6 @@ import com.github.dumann089.theatricalextralights.blockentities.Flow2JetBlockEnt
 import com.github.dumann089.theatricalextralights.client.Flow2JetClientEffects;
 import com.github.dumann089.theatricalextralights.net.OpenExtraLightsScreenPacket;
 import dev.imabad.theatrical.blocks.Blocks;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -15,7 +14,7 @@ import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -35,7 +34,6 @@ import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import net.minecraft.world.level.LevelReader;
 
 public class Flow2JetBlock extends ExtraLightsLightBlock {
 
@@ -67,7 +65,7 @@ public class Flow2JetBlock extends ExtraLightsLightBlock {
     public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
         ItemStack stack = super.getCloneItemStack(level, pos, state);
         if (state.getValue(HANGING)) {
-            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("BlockStateTag", NbtUtils.writeBlockState(state)));
+            stack.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(HANGING, true));
         }
         return stack;
     }

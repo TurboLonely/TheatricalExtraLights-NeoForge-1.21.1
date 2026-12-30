@@ -21,87 +21,63 @@ import java.util.Set;
 
 public class CustomGoboLoader {
 
-    private static final Map<String, ResourceLocation> LOADED_GOBOS =
-            new HashMap<>();
+    private static final int MAX_CHUNKS = 512;
+    private static final int MAX_GOBO_BYTES = 8 * 1024 * 1024;
 
-    private static final Map<ResourceLocation, NativeImage> LOADED_IMAGES =
-            new HashMap<>();
+    private static final Map<String, ResourceLocation> LOADED_GOBOS = new HashMap<>();
+    private static final Map<ResourceLocation, NativeImage> LOADED_IMAGES = new HashMap<>();
+    private static final Map<ResourceLocation, DynamicTexture> LOADED_TEXTURES = new HashMap<>();
+    private static final Set<String> REQUESTED_GOBOS = new HashSet<>();
+    private static final Map<String, byte[][]> PENDING_CHUNKS = new HashMap<>();
 
-    private static final Set<String> REQUESTED_GOBOS =
-            new HashSet<>();
-
-    public static ResourceLocation getOrCreateCustomGobo(
-            String fileName
-    ) {
-
-        if (fileName == null || fileName.isEmpty()) {
+    public static ResourceLocation getOrCreateCustomGobo(String fileName) {
+        String safeName = GoboFileManager.sanitizeFileName(fileName);
+        if (safeName == null) {
             return null;
         }
 
-        if (LOADED_GOBOS.containsKey(fileName)) {
-            return LOADED_GOBOS.get(fileName);
+        if (LOADED_GOBOS.containsKey(safeName)) {
+            return LOADED_GOBOS.get(safeName);
         }
 
-        File localFile =
-                new File(
-                        GoboFileManager.getLocalConfigDir(),
-                        fileName
-                );
-
-        if (localFile.exists()) {
-
-            try (InputStream stream =
-                         new FileInputStream(localFile)) {
-
-                return registerImageToRAM(
-                        fileName,
-                        NativeImage.read(stream)
-                );
-
+        File localFile = GoboFileManager.resolveSafeFile(GoboFileManager.getLocalConfigDir(), safeName);
+        if (localFile != null && localFile.isFile()) {
+            try (InputStream stream = new FileInputStream(localFile)) {
+                return registerImageToRAM(safeName, NativeImage.read(stream));
             } catch (Exception e) {
-
                 e.printStackTrace();
             }
         }
 
-        if (!REQUESTED_GOBOS.contains(fileName)) {
-
-            RegistryFriendlyByteBuf buf =
-                    new RegistryFriendlyByteBuf(
-                            Unpooled.buffer(),
-                            Minecraft.getInstance().level.registryAccess()
-                    );
-
-            buf.writeUtf(fileName);
-
-            NetworkManager.sendToServer(
-                    ModNetworking.REQUEST_GOBO,
-                    buf
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && !REQUESTED_GOBOS.contains(safeName)) {
+            RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(
+                    Unpooled.buffer(),
+                    mc.level.registryAccess()
             );
-
-            REQUESTED_GOBOS.add(fileName);
+            buf.writeUtf(safeName);
+            NetworkManager.sendToServer(ModNetworking.REQUEST_GOBO, buf);
+            REQUESTED_GOBOS.add(safeName);
         }
 
         return null;
     }
 
-    /** Morceaux en cours de reception par fichier : index → donnees. */
-    private static final java.util.Map<String, byte[][]> PENDING_CHUNKS = new java.util.HashMap<>();
-
     /**
-     * Range un morceau et retourne le fichier complet quand tous sont arrives, null sinon.
+     * Stores an incoming chunk and returns the reassembled file once all chunks arrive, or null.
      */
     public static byte[] collectChunk(String fileName, int totalChunks, int chunkIndex, byte[] chunkData) {
-        if (totalChunks <= 1) {
-            return chunkData;
+        String safeName = GoboFileManager.sanitizeFileName(fileName);
+        if (safeName == null || totalChunks <= 0 || totalChunks > MAX_CHUNKS || chunkIndex < 0 || chunkIndex >= totalChunks) {
+            return null;
         }
-        byte[][] parts = PENDING_CHUNKS.computeIfAbsent(fileName, k -> new byte[totalChunks][]);
+        if (totalChunks == 1) {
+            return chunkData.length <= MAX_GOBO_BYTES ? chunkData : null;
+        }
+        byte[][] parts = PENDING_CHUNKS.computeIfAbsent(safeName, k -> new byte[totalChunks][]);
         if (parts.length != totalChunks) {
             parts = new byte[totalChunks][];
-            PENDING_CHUNKS.put(fileName, parts);
-        }
-        if (chunkIndex < 0 || chunkIndex >= totalChunks) {
-            return null;
+            PENDING_CHUNKS.put(safeName, parts);
         }
         parts[chunkIndex] = chunkData;
         int size = 0;
@@ -110,6 +86,10 @@ public class CustomGoboLoader {
                 return null;
             }
             size += p.length;
+            if (size > MAX_GOBO_BYTES) {
+                PENDING_CHUNKS.remove(safeName);
+                return null;
+            }
         }
         byte[] whole = new byte[size];
         int pos = 0;
@@ -117,101 +97,68 @@ public class CustomGoboLoader {
             System.arraycopy(p, 0, whole, pos, p.length);
             pos += p.length;
         }
-        PENDING_CHUNKS.remove(fileName);
+        PENDING_CHUNKS.remove(safeName);
         return whole;
     }
 
-    public static void receiveBytesFromServer(
-            String fileName,
-            byte[] data
-    ) {
-
-        try (ByteArrayInputStream stream =
-                     new ByteArrayInputStream(data)) {
-
-            registerImageToRAM(
-                    fileName,
-                    NativeImage.read(stream)
-            );
-
+    public static void receiveBytesFromServer(String fileName, byte[] data) {
+        String safeName = GoboFileManager.sanitizeFileName(fileName);
+        if (safeName == null || data == null || data.length == 0) {
+            return;
+        }
+        try (ByteArrayInputStream stream = new ByteArrayInputStream(data)) {
+            registerImageToRAM(safeName, NativeImage.read(stream));
         } catch (Exception e) {
-
             e.printStackTrace();
-
-            LOADED_GOBOS.put(
-                    fileName,
-                    null
-            );
+            LOADED_GOBOS.put(safeName, null);
         }
     }
 
-    private static ResourceLocation registerImageToRAM(
-            String fileName,
-            NativeImage img
-    ) {
+    private static ResourceLocation registerImageToRAM(String fileName, NativeImage img) {
+        String cleanName = fileName
+                .toLowerCase()
+                .replace(".png", "")
+                .replaceAll("[^a-z0-9_.-]", "_");
 
-        DynamicTexture tex =
-                new DynamicTexture(img);
-
-        String cleanName =
-                fileName
-                        .toLowerCase()
-                        .replace(".png", "")
-                        .replaceAll(
-                                "[^a-z0-9_.-]",
-                                "_"
-                        );
-
-        ResourceLocation rl =
-                ResourceLocation.fromNamespaceAndPath(
-                        "theatricalextralights",
-                        "custom_gobo_" + cleanName
-                );
-
-        Minecraft.getInstance()
-                .getTextureManager()
-                .register(
-                        rl,
-                        tex
-                );
-
-        LOADED_GOBOS.put(
-                fileName,
-                rl
+        ResourceLocation rl = ResourceLocation.fromNamespaceAndPath(
+                "theatricalextralights",
+                "custom_gobo_" + cleanName
         );
 
-        /*
-         * IMPORTANTE:
-         * Guardamos la misma imagen asociada
-         * al ResourceLocation.
-         */
-        LOADED_IMAGES.put(
-                rl,
-                img
-        );
+        DynamicTexture previous = LOADED_TEXTURES.remove(rl);
+        if (previous != null) {
+            previous.close();
+        }
 
+        DynamicTexture tex = new DynamicTexture(img);
+        Minecraft.getInstance().getTextureManager().register(rl, tex);
+
+        LOADED_GOBOS.put(fileName, rl);
+        LOADED_IMAGES.put(rl, img);
+        LOADED_TEXTURES.put(rl, tex);
         return rl;
     }
 
-    public static NativeImage getImage(
-            ResourceLocation location
-    ) {
-
+    public static NativeImage getImage(ResourceLocation location) {
         return LOADED_IMAGES.get(location);
     }
 
-    public static boolean isCustomGobo(
-            ResourceLocation location
-    ) {
-
-        return location != null &&
-                LOADED_IMAGES.containsKey(location);
+    public static boolean isCustomGobo(ResourceLocation location) {
+        return location != null && LOADED_IMAGES.containsKey(location);
     }
 
     public static void clearCache() {
-
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getTextureManager() != null) {
+            for (Map.Entry<ResourceLocation, DynamicTexture> entry : LOADED_TEXTURES.entrySet()) {
+                mc.getTextureManager().release(entry.getKey());
+                entry.getValue().close();
+            }
+        }
+        LOADED_TEXTURES.clear();
         LOADED_GOBOS.clear();
         LOADED_IMAGES.clear();
         REQUESTED_GOBOS.clear();
+        PENDING_CHUNKS.clear();
     }
 }

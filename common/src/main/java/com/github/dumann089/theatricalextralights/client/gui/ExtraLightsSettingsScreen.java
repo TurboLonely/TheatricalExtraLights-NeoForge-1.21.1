@@ -303,12 +303,14 @@ public class ExtraLightsSettingsScreen extends Screen {
     // Rendu ----------------------------------------------------------------
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Volontairement pas de renderBackground() quand un monde est charge : vanilla y peint
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Volontairement pas de super.renderBackground() quand un monde est charge : vanilla y peint
         // un voile noir a 75 % sur tout l'ecran, ce qui rend les faisceaux — deja tres peu
         // opaques — invisibles et donc l'apercu en direct inutilisable.
+        // En 1.21.1, Screen.render() appelle deja renderBackground() avant les widgets : le surcharger
+        // ici evite le double blur ("Can only blur once per frame") sur l'ecran titre.
         if (this.minecraft == null || this.minecraft.level == null) {
-            renderBackground(graphics, mouseX, mouseY, partialTick);
+            super.renderBackground(graphics, mouseX, mouseY, partialTick);
         }
 
         graphics.fill(panelLeft - 1, panelTop - 1, panelLeft + PANEL_WIDTH + 1, panelTop + panelHeight + 1, COLOR_PANEL_BORDER);
@@ -323,7 +325,10 @@ public class ExtraLightsSettingsScreen extends Screen {
             graphics.drawString(this.font, Component.translatable("tel.settings.spot.note"),
                     contentLeft, noteY, COLOR_NOTE, false);
         }
+    }
 
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

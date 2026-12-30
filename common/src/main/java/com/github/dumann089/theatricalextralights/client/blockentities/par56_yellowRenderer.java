@@ -127,60 +127,40 @@ public class par56_yellowRenderer extends ExtraLightsFixtureRenderer<par56_yello
         if(blockEntity.getIntensity() <= 0) return;
 
         Vec3 localLensOffset = new Vec3(0.5f, 1.57f, 0.15f);
-        float[] panPivot = blockEntity.getFixture().getPanRotationPosition();
-        float[] tiltPivot = blockEntity.getFixture().getTiltRotationPosition();
+        float baseRadius = 0.25f;
 
-        float[] structuralTransform;
-        Optional<BlockState> optionalSupport = blockEntity.getSupportingStructure();
-        if (optionalSupport.isPresent() && blockEntity.getFixture() != null) {
-            structuralTransform = blockEntity.getFixture().getTransforms(blockstate, optionalSupport.get());
-        } else {
-            structuralTransform = new float[]{0f, 0.19f, 0f};
-        }
+        PoseStack localStack = new PoseStack();
+        preparePoseStack(blockEntity, localStack, facing, partialTicks, isFlipped, blockstate, isHanging);
+        localStack.translate(localLensOffset.x, localLensOffset.y, localLensOffset.z);
+        Matrix4f headMatrix = localStack.last().pose();
 
-        float currentPan = blockEntity.getPrevPan() + (blockEntity.getPan() - blockEntity.getPrevPan()) * partialTicks;
-        float currentTilt = blockEntity.getPrevTilt() + (blockEntity.getTilt() - blockEntity.getPrevTilt()) * partialTicks;
+        Vec3 origin  = new Vec3(headMatrix.m30(), headMatrix.m31(), headMatrix.m32());
+        Vec3 worldOrigin = Vec3.atLowerCornerOf(blockEntity.getBlockPos()).add(origin);
+        Vec3 axisU   = new Vec3(headMatrix.m00(), headMatrix.m01(), headMatrix.m02()).normalize();
+        Vec3 axisV   = new Vec3(headMatrix.m10(), headMatrix.m11(), headMatrix.m12()).normalize();
+        Vec3 beamDir = new Vec3(-headMatrix.m20(), -headMatrix.m21(), -headMatrix.m22()).normalize();
 
-        // 1. Calculamos la dirección con la misma lógica del modelo 3D
-        Direction projectorFacing = (facing.getAxis() == Direction.Axis.X) ? facing : facing.getOpposite();
-
-        // 2. Le pasamos 'projectorFacing' en lugar del 'facing' original
-        goboProjectors.computeIfAbsent(blockEntity,k->new GoboGPUProjector()).render(
-                blockEntity,multiBufferSource,projectorFacing,partialTicks,isFlipped,blockstate,isHanging,
-                localLensOffset,panPivot,tiltPivot,structuralTransform,35.0f,65.0f,
-                currentPan,currentTilt+180f,3.55f
+        goboProjectors.computeIfAbsent(blockEntity, k -> new GoboGPUProjector()).renderWithPose(
+                blockEntity, partialTicks,
+                worldOrigin, beamDir, axisU, axisV,
+                35.0f, 50.0f, baseRadius
         );
 
-        // Renderizado Volumétrico
         if (TheatricalExtraLightsConfig.isVolumetricBeamEnabled()) {
-            PoseStack localStack = new PoseStack();
-            preparePoseStack(blockEntity, localStack, facing, partialTicks, isFlipped, blockstate, isHanging);
-            localStack.translate(localLensOffset.x, localLensOffset.y, localLensOffset.z);
-
-            Matrix4f headMatrix = localStack.last().pose();
-
-            Vec3 origin  = new Vec3(headMatrix.m30(), headMatrix.m31(), headMatrix.m32());
-            Vec3 axisU   = new Vec3(headMatrix.m00(), headMatrix.m01(), headMatrix.m02()).normalize();
-            Vec3 axisV   = new Vec3(headMatrix.m10(), headMatrix.m11(), headMatrix.m12()).normalize();
-            Vec3 beamDir = new Vec3(-headMatrix.m20(), -headMatrix.m21(), -headMatrix.m22()).normalize();
-
             float zoomNorm      = blockEntity.getPartialZoom(partialTicks) / 255.0f;
-            float coneHalfAngle = 1.0f + zoomNorm * (55.0f - 1.0f);
+            float coneHalfAngle = 35.0f + zoomNorm * (50.0f - 35.0f);
             float tanHalfAngle  = (float) Math.tan(Math.toRadians(coneHalfAngle));
 
             ResourceLocation goboTex = null;
             String customFileName = GlobalGoboManager.getCustomGobo(blockEntity.getGoboLibrary(), blockEntity.getGobo());
-
             if (customFileName != null) {
                 goboTex = CustomGoboLoader.getOrCreateCustomGobo(customFileName);
             }
-
             if (goboTex == null) {
                 goboTex = blockEntity.getGoboLibrary().getTexture(blockEntity.getGobo());
             }
-
             if (goboTex == null) {
-                goboTex = ResourceLocation.fromNamespaceAndPath("theatricalextralights", "textures/empty_fallback.png");
+                goboTex = ResourceLocation.fromNamespaceAndPath("theatricalextralights", "textures/gobos/generic_1/open.png");
             }
 
             BeamRenderData renderData = new BeamRenderData(
@@ -199,9 +179,9 @@ public class par56_yellowRenderer extends ExtraLightsFixtureRenderer<par56_yello
                     (float) blockEntity.getGoboRotation(),
                     0.0f,
                     blockEntity.getLevel(),
-                    0.0f,
-                    0.0f,
-                    0.02f
+                    1.0f,
+                    1.0f,
+                    baseRadius
             );
 
             volumetricRenderers.computeIfAbsent(blockEntity, k -> new VolumetricBeamRenderer())
@@ -222,7 +202,7 @@ public class par56_yellowRenderer extends ExtraLightsFixtureRenderer<par56_yello
                 int color = blockEntity.getColour();
                 float alpha = (intensity / 255f) * beamOpacity.floatValue();
 
-                VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int goboSlot = blockEntity.getGobo();
 
                 if (goboSlot == 0) {
