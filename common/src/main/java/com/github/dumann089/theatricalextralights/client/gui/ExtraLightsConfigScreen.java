@@ -334,7 +334,45 @@ public class ExtraLightsConfigScreen extends TelScaledScreen {
     }
 
     private void selectPersonality(int index) {
+        if (currentPersonalityIndex == index) {
+            return;
+        }
+        boolean hadProfileCard = profileCardY >= 0;
         currentPersonalityIndex = index;
+        boolean needsProfileCard = blockEntity instanceof HasProfileHead
+                && getSelectedChannelCount() >= com.github.dumann089.theatricalextralights.fixtures.ProfileHeadChannels.TOTAL_CHANNELS;
+        if (hadProfileCard != needsProfileCard) {
+            String savedAddress = dmxAddressField != null ? dmxAddressField.getValue() : null;
+            String savedUniverse = dmxUniverseField != null ? dmxUniverseField.getValue() : null;
+            int savedPan = panSlider != null ? panSlider.getIntValue() : blockEntity.getPan();
+            int savedTilt = tiltSlider != null ? tiltSlider.getIntValue() : blockEntity.getTilt();
+
+            resetScale();
+            panelLeft = (vw - PANEL_WIDTH) / 2;
+            panelTop = 0;
+            contentLeft = panelLeft + PANEL_PADDING;
+            contentWidth = PANEL_WIDTH - PANEL_PADDING * 2;
+            panelHeight = buildWidgets();
+            fitToScreen(PANEL_WIDTH, panelHeight);
+            panelLeft = (vw - PANEL_WIDTH) / 2;
+            contentLeft = panelLeft + PANEL_PADDING;
+            panelTop = Math.max(4, (vh - panelHeight) / 2);
+            panelHeight = buildWidgets();
+
+            if (savedAddress != null && dmxAddressField != null) {
+                dmxAddressField.setValue(savedAddress);
+            }
+            if (savedUniverse != null && dmxUniverseField != null) {
+                dmxUniverseField.setValue(savedUniverse);
+            }
+            if (panSlider != null) {
+                panSlider.setIntValue(savedPan);
+            }
+            if (tiltSlider != null) {
+                tiltSlider.setIntValue(savedTilt);
+            }
+            return;
+        }
         for (int i = 0; i < personalityButtons.size(); i++) {
             personalityButtons.get(i).setSelected(i == index);
         }
@@ -523,7 +561,7 @@ public class ExtraLightsConfigScreen extends TelScaledScreen {
         int dmxAddress = parseOrDefault(dmxAddressField, blockEntity.getChannelStart());
         int dmxUniverse = parseOrDefault(dmxUniverseField, blockEntity.getUniverse());
 
-        NetworkManager.sendToServer(new UpdateDMXFixture(pos, Mth.clamp(dmxAddress, 0, 512), Math.max(0, dmxUniverse)));
+        NetworkManager.sendToServer(new UpdateDMXFixture(pos, Mth.clamp(dmxAddress, 1, 512), Mth.clamp(dmxUniverse, 0, 32767)));
         NetworkManager.sendToServer(new UpdateNetworkId(pos, networkIds.get(currentNetworkIndex)));
         sendPositionUpdate();
 
@@ -535,8 +573,11 @@ public class ExtraLightsConfigScreen extends TelScaledScreen {
     }
 
     protected int parseOrDefault(EditBox field, int fallbackValue) {
+        if (field == null) {
+            return fallbackValue;
+        }
         try {
-            return Integer.parseInt(field.getValue());
+            return Integer.parseInt(field.getValue().trim());
         } catch (NumberFormatException ignored) {
             return fallbackValue;
         }

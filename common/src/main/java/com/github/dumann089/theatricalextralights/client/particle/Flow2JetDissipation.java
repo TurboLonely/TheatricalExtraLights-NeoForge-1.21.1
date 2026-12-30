@@ -45,17 +45,22 @@ public final class Flow2JetDissipation {
         STOPPED.remove(blockPos);
     }
 
+    public static void clearAll() {
+        STOPPED.clear();
+    }
+
     public static float alphaMultiplier(double x, double y, double z, long gameTime) {
         float multiplier = 1f;
         Iterator<Map.Entry<BlockPos, JetPlume>> iterator = STOPPED.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<BlockPos, JetPlume> entry = iterator.next();
             JetPlume plume = entry.getValue();
-            float fade = plume.fadeFor(x, y, z, gameTime);
-            if (fade < 0.001f && gameTime - plume.stopGameTime > FADE_DURATION_TICKS + 4) {
+            long elapsed = gameTime - plume.stopGameTime;
+            if (elapsed < 0 || elapsed > FADE_DURATION_TICKS + 4) {
                 iterator.remove();
                 continue;
             }
+            float fade = plume.fadeFor(x, y, z, gameTime);
             if (fade < multiplier) {
                 multiplier = fade;
             }

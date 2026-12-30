@@ -37,7 +37,6 @@ import java.util.WeakHashMap;
 
 public class MovingVL2CBeamsRenderer extends ExtraLightsFixtureRenderer<MovingVL2CBeamsBlockEntity> {
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
     private final WeakHashMap<MovingVL2CBeamsBlockEntity, GoboGPUProjector> goboProjectors = new WeakHashMap<>();
     private static class SmoothingState {
@@ -315,9 +314,9 @@ public class MovingVL2CBeamsRenderer extends ExtraLightsFixtureRenderer<MovingVL
                 float intensity = blockEntity.getPrevIntensity()
                         + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int   color     = blockEntity.getColour();
-                float alpha     = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha     = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder  = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder  = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int            goboSlot = blockEntity.getGobo();
 
                 if (goboSlot == 0 && !FramingShutterRender.isActive(blockEntity)) {

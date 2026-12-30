@@ -1,7 +1,7 @@
 {
   "blend": {
     "func": "add",
-    "srcrgb": "src_alpha",
+    "srcrgb": "srcalpha",
     "dstrgb": "one"
   },
   "cull": false,

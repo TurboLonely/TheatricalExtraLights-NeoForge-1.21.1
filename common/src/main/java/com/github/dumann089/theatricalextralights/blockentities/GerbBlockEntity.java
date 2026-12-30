@@ -91,7 +91,7 @@ public class GerbBlockEntity extends ExtraLightsLightBlockEntity implements HasS
                     true,
                     false
             );
-            serverLevel.sendParticles(spark, baseX, baseY, baseZ, 1, mx, upward, mz, 1.0);
+            serverLevel.sendParticles(spark, baseX, baseY, baseZ, 0, mx, upward, mz, 1.0);
         }
 
         if (soundCooldown <= 0) {
@@ -118,28 +118,28 @@ public class GerbBlockEntity extends ExtraLightsLightBlockEntity implements HasS
 
     @Override
     public void consume(byte[] dmxValues) {
+        if (dmxValues == null) {
+            return;
+        }
         int start = getChannelStart() > 0 ? getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + getChannelCount());
-        if (ourValues.length < 2) {
+        if (start < 0 || start + 2 > dmxValues.length) {
             return;
         }
 
-        if (storePrev() && level != null) {
-            BlockEntitySync.sendData(this);
-        }
+        boolean prevAdvanced = beginDmxUpdate();
+        int oldIntensity = intensity;
+        int oldTilt = tilt;
 
-        intensity = safetyArmed ? Byte.toUnsignedInt(ourValues[0]) : 0;
-        tilt = Byte.toUnsignedInt(ourValues[1]);
+        intensity = safetyArmed ? Byte.toUnsignedInt(dmxValues[start]) : 0;
+        tilt = Byte.toUnsignedInt(dmxValues[start + 1]);
         pan = 0;
         focus = 255;
         red = (GOLD_HOT_COLOR >> 16) & 0xFF;
         green = (GOLD_HOT_COLOR >> 8) & 0xFF;
         blue = GOLD_HOT_COLOR & 0xFF;
 
-        if (level != null) {
-            BlockEntitySync.sendData(this);
-        }
-        setChanged();
+        boolean changed = intensity != oldIntensity || tilt != oldTilt;
+        finishDmxUpdate(changed, prevAdvanced);
     }
 
     @Override

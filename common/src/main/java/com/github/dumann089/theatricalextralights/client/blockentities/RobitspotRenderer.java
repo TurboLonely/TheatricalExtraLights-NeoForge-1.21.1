@@ -110,7 +110,6 @@ public class RobitspotRenderer extends ExtraLightsFixtureRenderer<RobitspotBlock
         poseStack.translate(-tilts[0], -tilts[1], -tilts[2]);
         minecraftRenderModel(poseStack, vertexConsumer, blockState, cachedTiltModel, packedLight, packedOverlay);
     }
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
     private static final Vec3 LENS_OFFSET = new Vec3(0.5f, 1.455f, -0.59f);
     private static final float MIN_ANGLE_DEG = 1.0f;
@@ -174,9 +173,9 @@ public class RobitspotRenderer extends ExtraLightsFixtureRenderer<RobitspotBlock
 
                 float intensity = blockEntity.getPrevIntensity() + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int color = blockEntity.getColour();
-                float alpha = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
 
                 poseStack.pushPose();
                 poseStack.translate(LENS_OFFSET.x, LENS_OFFSET.y, LENS_OFFSET.z);

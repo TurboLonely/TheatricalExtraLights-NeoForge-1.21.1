@@ -320,6 +320,9 @@ public final class FireworkSmokeEffects {
             FireworkRocketEntity rocket,
             RandomSource random
     ) {
+        if (!TheatricalExtraLightsConfig.isFireworkSmokeEnabled()) {
+            return;
+        }
         if (!(rocket.level() instanceof ClientLevel level)) {
             return;
         }
@@ -426,6 +429,9 @@ public final class FireworkSmokeEffects {
             FireworkRocketEntity rocket,
             RandomSource random
     ) {
+        if (!TheatricalExtraLightsConfig.isFireworkSmokeEnabled()) {
+            return;
+        }
         if (!(rocket.level() instanceof ClientLevel level)) {
             return;
         }

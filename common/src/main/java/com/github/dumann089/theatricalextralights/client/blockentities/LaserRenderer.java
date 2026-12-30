@@ -148,7 +148,7 @@ public class LaserRenderer extends ExtraLightsRenderer<LaserBlockEntity> {
 
                 preparePoseStack(blockEntity, poseStack, facing, partialTick, isFlipped, blockstate, isHanging);
 
-                VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.BEAM);
+                VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.getBeam());
 
                 float intensity = blockEntity.getPrevIntensity() + ((blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick);
                 float intensity01 = intensity / 255f;
@@ -360,10 +360,8 @@ public class LaserRenderer extends ExtraLightsRenderer<LaserBlockEntity> {
 
         PoseStack temp = new PoseStack();
 
-        // ---- Mirror preparePoseStack rotations (translates omitted — they
-        // don't affect direction). The pose calls right-multiply, and vertex
-        // transforms apply in REVERSE-push order, but that's exactly what
-        // we want when feeding a pure +Z vertex in at the end. ----
+        // Mirror preparePoseStack mount + facing + pan/tilt rotations.
+        FixtureMountTransform.apply(temp, be);
         if (isHanging && hangDir.getAxis() != Direction.Axis.Y) {
             if (hangDir.getAxis() == Direction.Axis.Z) {
                 temp.mulPose(Axis.ZP.rotationDegrees(90));

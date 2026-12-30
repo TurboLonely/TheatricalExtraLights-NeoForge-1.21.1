@@ -3,23 +3,25 @@ package com.github.dumann089.theatricalextralights.blocks;
 import com.github.dumann089.theatricalextralights.blockentities.BlockEntities;
 import com.github.dumann089.theatricalextralights.blockentities.FireworkLauncherBlockEntity;
 import com.github.dumann089.theatricalextralights.firework.FireworkPreset;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.imabad.theatrical.TheatricalClient;
-import dev.imabad.theatrical.TheatricalScreen;
 import dev.imabad.theatrical.blocks.Blocks;
-import com.github.dumann089.theatricalextralights.blocks.ExtraLightsLightBlock;
-import dev.imabad.theatrical.net.OpenScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -35,9 +37,16 @@ import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import net.minecraft.world.item.ItemStack;
 
 public class FireworkLauncherBlock extends ExtraLightsLightBlock {
+    public static final MapCodec<FireworkLauncherBlock> CODEC = RecordCodecBuilder.mapCodec(instance ->
+            instance.group(
+                    Codec.STRING.xmap(FireworkPreset::byBlockId, FireworkPreset::getBlockId)
+                            .fieldOf("preset")
+                            .forGetter(FireworkLauncherBlock::getPreset)
+            ).apply(instance, FireworkLauncherBlock::new)
+    );
+
     private final FireworkPreset preset;
 
     public FireworkLauncherBlock(FireworkPreset preset) {
@@ -50,6 +59,11 @@ public class FireworkLauncherBlock extends ExtraLightsLightBlock {
                 .sound(SoundType.METAL)
                 .pushReaction(PushReaction.DESTROY));
         this.preset = preset;
+    }
+
+    @Override
+    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
+        return CODEC;
     }
 
     public FireworkPreset getPreset() {

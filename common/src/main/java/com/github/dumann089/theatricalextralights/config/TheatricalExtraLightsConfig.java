@@ -89,7 +89,7 @@ public class TheatricalExtraLightsConfig {
                 if (loaded != null) {
                     INSTANCE = loaded;
                 }
-            } catch (IOException e) {
+            } catch (Exception e) {
                 e.printStackTrace();
             }
         }
@@ -136,13 +136,13 @@ public class TheatricalExtraLightsConfig {
 
     /* ================= GETTERS ================= */
 
-    public static boolean isVolumetricBeamEnabled() { return INSTANCE.volumetricBeamEnabled; }
-    public static float getVolumetricBeamDistance() { return INSTANCE.volumetricBeamDistance; }
-    public static float getVolumetricBeamBrightness() { return INSTANCE.volumetricBeamBrightness; }
-    public static int getVolumetricBeamSlices() { return INSTANCE.volumetricBeamSlices; }
-    public static float getVolumetricBeamDensity() { return INSTANCE.volumetricBeamDensity; }
-    public static float getVolumetricBeamMaxAlpha() { return INSTANCE.volumetricBeamMaxAlpha; }
-    public static float getVolumetricBeamFadeLength() { return INSTANCE.volumetricBeamFadeLength != null ? INSTANCE.volumetricBeamFadeLength : 2.0f; }
+    public static boolean isVolumetricBeamEnabled() { return INSTANCE.volumetricBeamEnabled == null || INSTANCE.volumetricBeamEnabled; }
+    public static float getVolumetricBeamDistance() { return INSTANCE.volumetricBeamDistance != null ? INSTANCE.volumetricBeamDistance : 64.0f; }
+    public static float getVolumetricBeamBrightness() { return INSTANCE.volumetricBeamBrightness != null ? INSTANCE.volumetricBeamBrightness : 0.15f; }
+    public static int getVolumetricBeamSlices() { return INSTANCE.volumetricBeamSlices != null ? INSTANCE.volumetricBeamSlices : 128; }
+    public static float getVolumetricBeamDensity() { return INSTANCE.volumetricBeamDensity != null ? INSTANCE.volumetricBeamDensity : 0.15f; }
+    public static float getVolumetricBeamMaxAlpha() { return INSTANCE.volumetricBeamMaxAlpha != null ? INSTANCE.volumetricBeamMaxAlpha : 0.15f; }
+    public static float getVolumetricBeamFadeLength() { return INSTANCE.volumetricBeamFadeLength != null ? INSTANCE.volumetricBeamFadeLength : 12.0f; }
 
     public static boolean isRaymarchEngine() {
         String engine = INSTANCE.volumetricEngine;
@@ -254,11 +254,11 @@ public class TheatricalExtraLightsConfig {
         int value = INSTANCE.raymarchMaxBeamsPerFrame != null ? INSTANCE.raymarchMaxBeamsPerFrame : 128;
         return Math.max(1, Math.min(512, value));
     }
-    public static float getLaserBeamLength() { return INSTANCE.laserBeamLength; }
-    public static float getRgbBarBeamLength() { return INSTANCE.rgbBarBeamLength; }
-    public static boolean shouldRenderLens() { return INSTANCE.renderLens; }
-    public static float getMaxGoboDistance() { return INSTANCE.maxGoboDistance; }
-    public static boolean shouldRender2DBeam() { return INSTANCE.render2DBeam; }
+    public static float getLaserBeamLength() { return INSTANCE.laserBeamLength != null ? INSTANCE.laserBeamLength : 400.0f; }
+    public static float getRgbBarBeamLength() { return INSTANCE.rgbBarBeamLength != null ? INSTANCE.rgbBarBeamLength : 9.0f; }
+    public static boolean shouldRenderLens() { return INSTANCE.renderLens == null || INSTANCE.renderLens; }
+    public static float getMaxGoboDistance() { return INSTANCE.maxGoboDistance != null ? INSTANCE.maxGoboDistance : 500.0f; }
+    public static boolean shouldRender2DBeam() { return INSTANCE.render2DBeam == null || INSTANCE.render2DBeam; }
 
     public static int getMaxConcurrentRockets() { return INSTANCE.maxConcurrentRockets != null ? INSTANCE.maxConcurrentRockets : 768; }
     public static int getMaxSparksPerRocket() { return INSTANCE.maxSparksPerRocket != null ? INSTANCE.maxSparksPerRocket : 600; }

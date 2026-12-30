@@ -23,11 +23,11 @@ public final class FixtureMountTransform {
     }
 
     public static float clampOffset(float value) {
-        return Mth.clamp(value, -MAX_OFFSET, MAX_OFFSET);
+        return Float.isFinite(value) ? Mth.clamp(value, -MAX_OFFSET, MAX_OFFSET) : 0.0f;
     }
 
     public static float clampAngle(float value) {
-        return Mth.clamp(value, -MAX_ANGLE, MAX_ANGLE);
+        return Float.isFinite(value) ? Mth.clamp(value, -MAX_ANGLE, MAX_ANGLE) : 0.0f;
     }
 
     public static void apply(PoseStack poseStack, BaseLightBlockEntity blockEntity) {

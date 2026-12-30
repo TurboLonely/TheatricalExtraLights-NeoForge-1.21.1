@@ -21,8 +21,8 @@ public class VolumetricBeamRenderer extends LazyRenderers.LazyRenderer {
     private static final int MAX_BEAMS_PER_FIXTURE = 32;
     private static final VolumetricBeamRenderer FALLBACK_ONE_SHOT = new VolumetricBeamRenderer();
 
-    private final float[][] cachedVertsSlots = new float[MAX_BEAMS_PER_FIXTURE][16384];
-    private final float[][] cachedCenterSlots = new float[MAX_BEAMS_PER_FIXTURE][64 * StackedVolumeMesh.CENTER_STRIDE];
+    private final float[][] cachedVertsSlots = new float[MAX_BEAMS_PER_FIXTURE][];
+    private final float[][] cachedCenterSlots = new float[MAX_BEAMS_PER_FIXTURE][];
     private final int[] cachedQuadCountSlots = new int[MAX_BEAMS_PER_FIXTURE];
     private final int[] cachedCenterCountSlots = new int[MAX_BEAMS_PER_FIXTURE];
     private final int[] cachedHashSlots = new int[MAX_BEAMS_PER_FIXTURE];
@@ -36,6 +36,7 @@ public class VolumetricBeamRenderer extends LazyRenderers.LazyRenderer {
     private final float[] beamMidY = new float[MAX_BEAMS_PER_FIXTURE];
     private final float[] beamMidZ = new float[MAX_BEAMS_PER_FIXTURE];
     private final RenderType[] beamRenderTypes = new RenderType[MAX_BEAMS_PER_FIXTURE];
+    private final boolean[] beamEntityFormat = new boolean[MAX_BEAMS_PER_FIXTURE];
     private final boolean[] processedSlots = new boolean[MAX_BEAMS_PER_FIXTURE];
 
     private int activeBeamCount = 0;
@@ -130,10 +131,13 @@ public class VolumetricBeamRenderer extends LazyRenderers.LazyRenderer {
         currentHash = 31 * currentHash + discs;
         currentHash = 31 * currentHash + (hitBlock ? 1231 : 1237);
 
-        if (currentHash != cachedHashSlots[slot]) {
+        if (currentHash != cachedHashSlots[slot] || cachedVertsSlots[slot] == null || cachedCenterSlots[slot] == null) {
             int needed = StackedVolumeMesh.estimateFloats(discs);
-            if (cachedVertsSlots[slot].length < needed) {
+            if (cachedVertsSlots[slot] == null || cachedVertsSlots[slot].length < needed) {
                 cachedVertsSlots[slot] = new float[needed + 512];
+            }
+            if (cachedCenterSlots[slot] == null) {
+                cachedCenterSlots[slot] = new float[64 * StackedVolumeMesh.CENTER_STRIDE];
             }
             cachedQuadCountSlots[slot] = StackedVolumeMesh.build(
                     cachedVertsSlots[slot], data, scanLen, density, maxAlpha, fadeLen, hitBlock, discs);
@@ -156,7 +160,9 @@ public class VolumetricBeamRenderer extends LazyRenderers.LazyRenderer {
         ResourceLocation gobo = data.goboTexture() != null
                 ? data.goboTexture()
                 : ResourceLocation.fromNamespaceAndPath("theatricalextralights", "textures/gobos/generic_1/open.png");
-        if (IrisCompat.isShadersActive()) {
+        boolean shadersActive = IrisCompat.isShadersActive();
+        this.beamEntityFormat[slot] = shadersActive;
+        if (shadersActive) {
             this.beamRenderTypes[slot] = ModShaders.getVolumetricFallbackRenderType(gobo);
         } else {
             this.beamRenderTypes[slot] = ModShaders.getVolumetricRenderType(gobo);
@@ -212,10 +218,11 @@ public class VolumetricBeamRenderer extends LazyRenderers.LazyRenderer {
                 int bl = beamB[k];
                 float alphaScale = beamAlphaScale[k];
 
+                boolean entityFormat = beamEntityFormat[k];
                 StackedVolumeMesh.emitCachedQuads(vc, mat, cachedVertsSlots[k], cachedQuadCountSlots[k],
-                        r, g, bl, alphaScale);
+                        r, g, bl, alphaScale, entityFormat);
                 StackedVolumeMesh.emitCameraDiscs(vc, mat, cachedCenterSlots[k], cachedCenterCountSlots[k],
-                        blockX, blockY, blockZ, camX, camY, camZ, r, g, bl, alphaScale);
+                        blockX, blockY, blockZ, camX, camY, camZ, r, g, bl, alphaScale, entityFormat);
             }
         }
 

@@ -274,6 +274,7 @@ public class PyroFanBlockEntity extends ExtraLightsLightBlockEntity implements H
         if (start + channelFootprint > dmxValues.length) {
             return;
         }
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelFootprint);
 
         if (storePrev() && level != null) {

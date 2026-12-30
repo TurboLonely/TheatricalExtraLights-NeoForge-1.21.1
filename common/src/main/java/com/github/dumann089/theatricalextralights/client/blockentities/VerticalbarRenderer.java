@@ -124,7 +124,7 @@ public class VerticalbarRenderer extends ExtraLightsRenderer<VerticalbarBlockEnt
                     poseStack.translate(offset.x, offset.y, offset.z);
                     preparePoseStack(blockEntity, poseStack, facing, partialTick, isFlipped, blockstate, isHanging);
 
-                    VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                    VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
 
                     float intensity = (blockEntity.getPrevIntensity() + ((blockEntity.getIntensity()) - blockEntity.getPrevIntensity()) * partialTicks);
                     float alpha = intensity / 255f;

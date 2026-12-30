@@ -40,7 +40,6 @@ import java.util.WeakHashMap;
 
 public class MovingScanBeamsRenderer extends ExtraLightsFixtureRenderer<MovingScanBeamsBlockEntity> {
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
     /** Per-BE projector — prevents cache thrashing between multiple fixtures. */
     private final WeakHashMap<MovingScanBeamsBlockEntity, GoboGPUProjector> goboProjectors = new WeakHashMap<>();
 
@@ -338,9 +337,9 @@ public class MovingScanBeamsRenderer extends ExtraLightsFixtureRenderer<MovingSc
                 float intensity = blockEntity.getPrevIntensity()
                         + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int   color     = blockEntity.getColour();
-                float alpha     = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha     = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder  = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder  = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int            goboSlot = blockEntity.getGobo();
 
                 // ── Beam principal (gobo 0 = open) ──────────────────────────────

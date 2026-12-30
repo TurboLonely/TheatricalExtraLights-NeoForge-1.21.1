@@ -32,12 +32,8 @@ public final class ExtraLightsMixinPlugin implements IMixinConfigPlugin {
     }
 
     private static boolean isClassPresent(String name) {
-        try {
-            Class.forName(name, false, ExtraLightsMixinPlugin.class.getClassLoader());
-            return true;
-        } catch (ClassNotFoundException ignored) {
-            return false;
-        }
+        ClassLoader cl = ExtraLightsMixinPlugin.class.getClassLoader();
+        return cl != null && cl.getResource(name.replace('.', '/') + ".class") != null;
     }
 
     @Override

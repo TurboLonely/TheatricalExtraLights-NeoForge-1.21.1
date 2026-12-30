@@ -38,10 +38,16 @@ public class SetJetSpreadPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            var be = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
-            if (be instanceof HasJetSpread jet) {
-                jet.setJetSpread(spreadX, spreadY, spreadZ);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            var be = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
+            if (be instanceof HasJetSpread jet
+                    && Float.isFinite(spreadX) && Float.isFinite(spreadY) && Float.isFinite(spreadZ)) {
+                jet.setJetSpread(
+                        PacketSecurity.clampFinite(spreadX, -64.0f, 64.0f, 0.0f),
+                        PacketSecurity.clampFinite(spreadY, -64.0f, 64.0f, 0.0f),
+                        PacketSecurity.clampFinite(spreadZ, -64.0f, 64.0f, 0.0f)
+                );
             }
         });
     }

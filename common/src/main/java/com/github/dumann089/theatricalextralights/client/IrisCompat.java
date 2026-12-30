@@ -20,6 +20,7 @@ public final class IrisCompat {
     private static final boolean IRIS_PRESENT;
     private static final Object IRIS_API_INSTANCE;
     private static final Method IS_SHADER_PACK_IN_USE;
+    private static final Method IS_RENDERING_SHADOW_PASS;
 
     private static volatile boolean cachedShadersActive;
     private static volatile long lastPollNanos = Long.MIN_VALUE;
@@ -27,6 +28,7 @@ public final class IrisCompat {
     static {
         Object instance = null;
         Method inUse = null;
+        Method shadowPass = null;
         String[] apiClasses = {
                 "net.irisshaders.iris.api.v0.IrisApi",
                 "net.coderbot.iris.api.v0.IrisApi"
@@ -36,6 +38,10 @@ public final class IrisCompat {
                 Class<?> irisApi = Class.forName(cls);
                 instance = irisApi.getMethod("getInstance").invoke(null);
                 inUse = irisApi.getMethod("isShaderPackInUse");
+                try {
+                    shadowPass = irisApi.getMethod("isRenderingShadowPass");
+                } catch (NoSuchMethodException ignored) {
+                }
                 break;
             } catch (Throwable ignored) {
                 // API absent or incompatible: try the next name.
@@ -60,6 +66,7 @@ public final class IrisCompat {
         IRIS_PRESENT = present;
         IRIS_API_INSTANCE = instance;
         IS_SHADER_PACK_IN_USE = inUse;
+        IS_RENDERING_SHADOW_PASS = shadowPass;
     }
 
     public static boolean isIrisPresent() {
@@ -77,6 +84,18 @@ public final class IrisCompat {
             lastPollNanos = now;
         }
         return cachedShadersActive;
+    }
+
+    /** True while Iris / Oculus is executing the shadow-map pass (not the main camera pass). */
+    public static boolean isRenderingShadowPass() {
+        if (IS_RENDERING_SHADOW_PASS == null || !isShadersActive()) {
+            return false;
+        }
+        try {
+            return (boolean) IS_RENDERING_SHADOW_PASS.invoke(IRIS_API_INSTANCE);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /** Forces the next {@link #isShadersActive()} call to ask Iris again. */

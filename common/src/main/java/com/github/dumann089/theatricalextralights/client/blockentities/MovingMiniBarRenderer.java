@@ -78,7 +78,7 @@ public class MovingMiniBarRenderer extends ExtraLightsRenderer<MovingMiniBarBloc
                 poseStack.translate(offset.x, offset.y, offset.z);
                 applyBaseTransforms(blockEntity, poseStack, facing, isFlipped, blockState, isHanging);
 
-                VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 float beamLength = TheatricalExtraLightsConfig.getRgbBarBeamLength();
 
                 for (int i = 0; i < MovingMiniBarBlockEntity.BEAM_COUNT; i++) {

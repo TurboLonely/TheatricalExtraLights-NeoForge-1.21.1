@@ -151,7 +151,7 @@ public class WhiteStrobeRenderer extends ExtraLightsRenderer<WhiteStrobeBlockEnt
                             isHanging
                     );
                     VertexConsumer beamConsumer =
-                            multiBufferSource.getBuffer(TheatricalRenderTypes.BEAM);
+                            bufferSource.getBuffer(TheatricalRenderTypes.getBeam());
 
                     float intensity = StrobeRenderHelper.renderedIntensity(blockEntity, partialTicks);
 

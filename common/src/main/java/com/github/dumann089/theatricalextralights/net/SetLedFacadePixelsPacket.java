@@ -24,7 +24,7 @@ public class SetLedFacadePixelsPacket {
     }
 
     public static SetLedFacadePixelsPacket decode(FriendlyByteBuf buf) {
-        return new SetLedFacadePixelsPacket(buf.readBlockPos(), buf.readByteArray());
+        return new SetLedFacadePixelsPacket(buf.readBlockPos(), buf.readByteArray(8192));
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -33,8 +33,9 @@ public class SetLedFacadePixelsPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            BlockEntity be = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            BlockEntity be = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
             if (!(be instanceof LedFacadeBlockEntity facade)) {
                 return;
             }

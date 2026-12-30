@@ -39,7 +39,6 @@ import java.util.WeakHashMap;
 
 public class VL6CGoboRenderer extends ExtraLightsFixtureRenderer<VL6CGoboBlockEntity> {
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
     /** Per-BE projector — prevents cache thrashing between multiple fixtures. */
     private final WeakHashMap<VL6CGoboBlockEntity, GoboGPUProjector> goboProjectors = new WeakHashMap<>();
     private final WeakHashMap<VL6CGoboBlockEntity, VolumetricBeamRenderer> volumetricRenderers = new WeakHashMap<>();
@@ -329,9 +328,9 @@ public class VL6CGoboRenderer extends ExtraLightsFixtureRenderer<VL6CGoboBlockEn
                 float intensity = blockEntity.getPrevIntensity()
                         + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int   color     = blockEntity.getColour();
-                float alpha     = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha     = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder  = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder  = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int            goboSlot = blockEntity.getGobo();
 
                 // ── Beam (gobo 0 = open) ──────────────────────────────

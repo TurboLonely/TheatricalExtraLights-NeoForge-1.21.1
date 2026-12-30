@@ -272,6 +272,9 @@ public abstract class ExtraLightsLightBlockEntity extends BaseDMXConsumerLightBl
      */
     @Override
     public float getLightSpread() {
+        if (level == null || !level.isClientSide) {
+            return super.getLightSpread();
+        }
         float spread = com.github.dumann089.theatricalextralights.client.render.beam.BeamSpotLighting
                 .spotRadius(getLevel(), getBlockPos(), getDistance());
         return Float.isNaN(spread) ? super.getLightSpread() : spread;

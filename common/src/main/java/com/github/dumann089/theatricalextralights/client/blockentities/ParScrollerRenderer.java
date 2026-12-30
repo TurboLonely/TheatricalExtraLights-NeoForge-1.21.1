@@ -115,7 +115,6 @@ public class ParScrollerRenderer extends ExtraLightsFixtureRenderer<ParScrollerB
         minecraftRenderModel(poseStack, vertexConsumer, blockState, cachedTiltModel, packedLight, packedOverlay);
         //#endregion
     }
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
     @Override
     public void beforeRenderBeam(
@@ -145,10 +144,10 @@ public class ParScrollerRenderer extends ExtraLightsFixtureRenderer<ParScrollerB
                     float intensity = blockEntity.getPrevIntensity()
                             + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                     int color = blockEntity.getColour();
-                    float alpha = (intensity / 255f) * beamOpacity.floatValue();
+                    float alpha = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
                     // BEAM
-                    VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                    VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
 
                     if (TheatricalExtraLightsConfig.shouldRender2DBeam()) {
                         poseStack.pushPose();
@@ -169,7 +168,7 @@ public class ParScrollerRenderer extends ExtraLightsFixtureRenderer<ParScrollerB
                     poseStack.popPose();
 
                     // LENS
-                    renderLens(multiBufferSource, poseStack, alpha, color, 0.88f, 0.5f, 0.56f, -0.0125f);
+                    renderLens(bufferSource, poseStack, alpha, color, 0.88f, 0.5f, 0.56f, -0.0125f);
 
                     poseStack.popPose();
                 }

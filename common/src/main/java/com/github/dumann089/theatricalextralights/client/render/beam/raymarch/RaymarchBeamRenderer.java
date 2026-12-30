@@ -38,6 +38,7 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
     private final int[] drawOrder = new int[MAX_BEAMS];
     private final int[] fixtureFacetCount = new int[MAX_BEAMS];
     private int activeBeamCount = 0;
+    private boolean queuedForIris = false;
 
     private final Vector4f tmpVec = new Vector4f();
     private final Matrix4f invProj = new Matrix4f();
@@ -59,7 +60,23 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
     }
 
     public static boolean hasPendingBeams() {
-        return INSTANCE.activeBeamCount > 0;
+        return INSTANCE.activeBeamCount > 0 && !INSTANCE.queuedForIris;
+    }
+
+    public static boolean hasIrisPendingBeams() {
+        return INSTANCE.activeBeamCount > 0 && INSTANCE.queuedForIris;
+    }
+
+    public static void clearPending() {
+        INSTANCE.activeBeamCount = 0;
+        INSTANCE.queuedForIris = false;
+    }
+
+    public static void renderIrisPostFinal(Camera camera, float partialTick) {
+        if (!INSTANCE.queuedForIris || INSTANCE.activeBeamCount == 0) {
+            return;
+        }
+        INSTANCE.renderBeams(null, new PoseStack(), camera, partialTick, true);
     }
 
     private void enqueue(BeamRenderData data) {
@@ -73,7 +90,10 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
         if (this.activeBeamCount == 0) {
             SceneDepthCopy.beginFrame();
             BeamShadowOccluders.beginFrame();
-            LazyRenderers.addLazyRender(this);
+            this.queuedForIris = ModShaders.isIrisShaderpackActive();
+            if (!this.queuedForIris) {
+                LazyRenderers.addLazyRender(this);
+            }
         }
 
         int maxBeams = Math.min(MAX_BEAMS, Math.max(1, TheatricalExtraLightsConfig.getRaymarchMaxBeamsPerFrame()));
@@ -133,15 +153,27 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
 
     @Override
     public void render(MultiBufferSource.BufferSource bufferSource, PoseStack poseStack, Camera camera, float partialTick) {
+        if (queuedForIris) {
+            return;
+        }
+        renderBeams(bufferSource, poseStack, camera, partialTick, false);
+    }
+
+    private void renderBeams(MultiBufferSource.BufferSource bufferSource, PoseStack poseStack,
+                             Camera camera, float partialTick, boolean irisPostFinal) {
         try {
             if (activeBeamCount == 0) {
                 return;
             }
 
-            bufferSource.endBatch();
+            if (bufferSource != null) {
+                bufferSource.endBatch();
+            }
             SceneDepthCopy.capture();
             if (!SceneDepthCopy.hasDepth() || ModShaders.beamRaymarchShader == null) {
-                drawStackedFallback(bufferSource, poseStack, camera);
+                if (!irisPostFinal && bufferSource != null) {
+                    drawStackedFallback(bufferSource, poseStack, camera);
+                }
                 return;
             }
 
@@ -280,6 +312,7 @@ public class RaymarchBeamRenderer extends LazyRenderers.LazyRenderer {
             poseStack.popPose();
         } finally {
             this.activeBeamCount = 0;
+            this.queuedForIris = false;
         }
     }
 

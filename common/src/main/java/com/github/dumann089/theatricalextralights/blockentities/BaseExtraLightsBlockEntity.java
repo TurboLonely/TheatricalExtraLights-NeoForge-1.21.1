@@ -77,6 +77,7 @@ public abstract class BaseExtraLightsBlockEntity extends ExtraLightsLightBlockEn
     public void consume(byte[] dmxValues) {
         int channelCount = getPersonalityChannelCount();
         int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelCount);
 
         if (ourValues.length < 7) return;

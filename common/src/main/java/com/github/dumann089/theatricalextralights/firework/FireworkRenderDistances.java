@@ -4,7 +4,6 @@ import com.github.dumann089.theatricalextralights.config.TheatricalExtraLightsCo
 import com.github.dumann089.theatricalextralights.entities.FireworkRocketEntity;
 import dev.architectury.platform.Platform;
 import dev.architectury.utils.Env;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,10 +37,8 @@ public final class FireworkRenderDistances {
             return Math.min(configCapBlocks(), FALLBACK_BLOCKS);
         }
         if (Platform.getEnvironment() == Env.CLIENT) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc != null && mc.options != null) {
-                return mc.options.getEffectiveRenderDistance() * 16.0 + ALTITUDE_MARGIN;
-            }
+            return com.github.dumann089.theatricalextralights.client.ClientOnlyHelpers
+                    .getClientRenderDistanceBlocks(ALTITUDE_MARGIN, FALLBACK_BLOCKS);
         }
         return FALLBACK_BLOCKS;
     }
@@ -118,11 +115,8 @@ public final class FireworkRenderDistances {
         if (Platform.getEnvironment() != Env.CLIENT) {
             return true;
         }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) {
-            return false;
-        }
-        return mc.player.distanceToSqr(x, y, z) <= clientFlameRangeSq();
+        return com.github.dumann089.theatricalextralights.client.ClientOnlyHelpers
+                .isWithinClientDistanceSq(x, y, z, clientFlameRangeSq());
     }
 
     /**
@@ -133,11 +127,7 @@ public final class FireworkRenderDistances {
         if (Platform.getEnvironment() != Env.CLIENT) {
             return 1.0f;
         }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) {
-            return 1.0f;
-        }
-        double dist = Math.sqrt(mc.player.distanceToSqr(x, y, z));
-        return (float) Math.min(2.75, Math.max(1.0, 1.0 + dist * 0.012));
+        return com.github.dumann089.theatricalextralights.client.ClientOnlyHelpers
+                .getClientFlameParticleScale(x, y, z);
     }
 }

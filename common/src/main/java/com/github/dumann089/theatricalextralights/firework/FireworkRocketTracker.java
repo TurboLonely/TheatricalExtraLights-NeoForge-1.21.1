@@ -50,7 +50,6 @@ public final class FireworkRocketTracker {
         }
         cleanupOrphans(level);
         reconcile(level);
-        cleanupOrphans(level);
     }
 
     public static boolean tryRegisterLaunch(Level level) {
@@ -125,7 +124,7 @@ public final class FireworkRocketTracker {
 
         int max = TheatricalExtraLightsConfig.getMaxConcurrentRockets();
         if (max > 0 && rockets.size() > max) {
-            rockets.sort(Comparator.comparingInt(r -> r.tickCount));
+            rockets.sort(Comparator.comparingInt((FireworkRocketEntity r) -> r.tickCount).reversed());
             int excess = rockets.size() - max;
             for (int i = 0; i < excess; i++) {
                 rockets.get(i).discard();

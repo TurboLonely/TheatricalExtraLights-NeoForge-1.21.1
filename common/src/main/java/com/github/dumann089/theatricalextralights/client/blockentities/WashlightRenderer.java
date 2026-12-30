@@ -26,7 +26,6 @@ public class WashlightRenderer extends ExtraLightsFixtureRenderer<WashlightBlock
 
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
 
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
     private static final Vec3 LENS_OFFSET = new Vec3(0.5f, 0.812F, 0.258F);
 
     // Al no tener zoom, dejamos el ángulo fijo (puedes cambiarlo si quieres un rayo más gordo o fino)
@@ -158,7 +157,7 @@ public class WashlightRenderer extends ExtraLightsFixtureRenderer<WashlightBlock
 
                 float intensity = (blockEntity.getPrevIntensity() + ((blockEntity.getIntensity()) - blockEntity.getPrevIntensity()) * partialTick);
                 int color = blockEntity.getColour();
-                float alpha = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
                 VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
 

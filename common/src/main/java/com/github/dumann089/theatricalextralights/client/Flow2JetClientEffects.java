@@ -141,6 +141,12 @@ public final class Flow2JetClientEffects {
         FixtureLoopSfx.release(pos);
     }
 
+    public static void clearAll() {
+        WAS_ACTIVE.clear();
+        Flow2JetDissipation.clearAll();
+        FixtureLoopSfx.clearAll();
+    }
+
     /** Client-only debug overlay toggle — never call from the dedicated server. */
     public static void toggleDebugOverlay(BlockPos pos) {
         if (TheatricalClient.DEBUG_BLOCKS.contains(pos)) {

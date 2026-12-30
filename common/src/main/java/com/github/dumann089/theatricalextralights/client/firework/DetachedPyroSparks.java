@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
@@ -153,7 +154,16 @@ public final class DetachedPyroSparks {
         }
     }
 
+    public static void clear() {
+        SPARK_GROUPS.clear();
+        CHASE_GROUPS.clear();
+    }
+
     public static void tick() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.isPaused()) {
+            return;
+        }
         tickSparkGroups();
         tickChaseGroups();
     }

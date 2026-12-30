@@ -37,7 +37,8 @@ public abstract class BlinderBaseBlockEntity extends ExtraLightsLightBlockEntity
         if (personalities == null || personalities.isEmpty()) {
             return 4;
         }
-        return personalities.get(activePersonalityIndex).getChannelCount();
+        int safeIdx = Math.max(0, Math.min(activePersonalityIndex, personalities.size() - 1));
+        return personalities.get(safeIdx).getChannelCount();
     }
 
     protected long getGameTimeForStrobe() {
@@ -210,7 +211,9 @@ public abstract class BlinderBaseBlockEntity extends ExtraLightsLightBlockEntity
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         if (tag.contains("activePersonality")) {
-            activePersonalityIndex = tag.getInt("activePersonality");
+            List<DMXPersonality> personalities = getFixture().getDMXPersonalities();
+            int maxIdx = (personalities == null || personalities.isEmpty()) ? 0 : personalities.size() - 1;
+            activePersonalityIndex = Math.max(0, Math.min(tag.getInt("activePersonality"), maxIdx));
             setChannelCount(getPersonalityChannelCount());
         }
         if (tag.contains("strobe")) {

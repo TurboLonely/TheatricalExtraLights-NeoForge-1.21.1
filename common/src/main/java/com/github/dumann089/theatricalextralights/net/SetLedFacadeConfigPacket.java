@@ -2,8 +2,10 @@ package com.github.dumann089.theatricalextralights.net;
 
 import com.github.dumann089.theatricalextralights.blockentities.LedFacadeBlockEntity;
 import dev.architectury.networking.NetworkManager;
+import dev.imabad.theatrical.util.UUIDUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.UUID;
@@ -47,14 +49,19 @@ public class SetLedFacadeConfigPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            BlockEntity be = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            BlockEntity be = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
             if (!(be instanceof LedFacadeBlockEntity facade)) {
                 return;
             }
-            facade.setNetworkId(networkId);
-            facade.setUniverse(Math.max(0, universe));
-            facade.setChannelStartPoint(Math.max(1, address));
+            UUID safeNetwork = networkId != null ? networkId : UUIDUtil.NULL;
+            if (!PacketSecurity.canAssignNetwork(ctx.getPlayer(), safeNetwork)) {
+                return;
+            }
+            facade.setNetworkId(safeNetwork);
+            facade.setUniverse(Mth.clamp(universe, 0, 32767));
+            facade.setChannelStartPoint(Mth.clamp(address, 1, 512));
             facade.setResolution(resolution);
             facade.setSmoothing(smoothing);
         });

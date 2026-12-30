@@ -20,7 +20,7 @@ public class Beam2DRenderTypes {
             VertexFormat.Mode.QUADS,
             256,
             false,
-            true,
+            false,
             RenderType.CompositeState.builder()
                     .setShaderState(new ShaderStateShard(GameRenderer::getPositionColorShader))
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
@@ -43,7 +43,7 @@ public class Beam2DRenderTypes {
                     .createCompositeState(false)
     );
 
-    // SHADERS
+    // SHADERS (gbuffers_lightning under Iris/Complementary: smooth glColor, no cave darkening)
     public static final RenderType BEAM_SHADERS = RenderType.create(
             "beam_shaders",
             DefaultVertexFormat.POSITION_COLOR,
@@ -52,9 +52,7 @@ public class Beam2DRenderTypes {
             false,
             false,
             RenderType.CompositeState.builder()
-                    .setShaderState(new RenderStateShard.ShaderStateShard(
-                            GameRenderer::getPositionColorShader
-                    ))
+                    .setShaderState(RenderStateShard.RENDERTYPE_LIGHTNING_SHADER)
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                     .setCullState(RenderStateShard.NO_CULL)

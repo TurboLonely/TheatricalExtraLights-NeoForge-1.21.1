@@ -60,11 +60,14 @@ public class LaserBlockEntity extends ExtraLightsLightBlockEntity implements Dmx
 
     @Override
     public void consume(byte[] dmxValues) {
-        int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
-        byte[] v = Arrays.copyOfRange(dmxValues, start, start + this.getChannelCount());
-        if (v.length < CHANNEL_COUNT) {
+        if (dmxValues == null) {
             return;
         }
+        int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (start < 0 || start + CHANNEL_COUNT > dmxValues.length) {
+            return;
+        }
+        byte[] v = Arrays.copyOfRange(dmxValues, start, start + CHANNEL_COUNT);
         boolean prevAdvanced = beginDmxUpdate();
         int _pi = intensity, _pr = red, _pg = green, _pb = blue, _pf = focus, _pp = pan, _pt = tilt;
         int _pr2 = red2, _pg2 = green2, _pb2 = blue2, _pr3 = red3, _pg3 = green3, _pb3 = blue3;
@@ -238,6 +241,16 @@ public class LaserBlockEntity extends ExtraLightsLightBlockEntity implements Dmx
 
     private static int u(byte b) {
         return Byte.toUnsignedInt(b);
+    }
+
+    @Override
+    public int getLightLuminance() {
+        return emergencyStop ? 0 : super.getLightLuminance();
+    }
+
+    @Override
+    public boolean shouldTrace() {
+        return !emergencyStop && super.shouldTrace();
     }
 
     @Override

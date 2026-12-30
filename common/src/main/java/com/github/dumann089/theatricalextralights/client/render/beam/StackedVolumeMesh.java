@@ -1,6 +1,8 @@
 package com.github.dumann089.theatricalextralights.client.render.beam;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -154,6 +156,14 @@ public final class StackedVolumeMesh {
 
     public static void emitCachedQuads(VertexConsumer vc, Matrix4f mat, float[] verts, int quadCount,
                                        int r, int g, int b, float alphaScale) {
+        emitCachedQuads(vc, mat, verts, quadCount, r, g, b, alphaScale, false);
+    }
+
+    public static void emitCachedQuads(VertexConsumer vc, Matrix4f mat, float[] verts, int quadCount,
+                                       int r, int g, int b, float alphaScale, boolean entityFormat) {
+        if (verts == null) {
+            return;
+        }
         for (int i = 0; i < quadCount; i++) {
             int base = i * FLOATS_PER_QUAD;
             float maxA = 0.0f;
@@ -166,10 +176,7 @@ public final class StackedVolumeMesh {
             for (int v = 0; v < 4; v++) {
                 int o = base + v * FLOATS_PER_VERT;
                 int a = Math.min(255, Math.max(0, (int) (verts[o + 5] * alphaScale * 255.0f)));
-                vc.addVertex(mat, verts[o], verts[o + 1], verts[o + 2])
-                        .setColor(r, g, b, a)
-                        .setUv(verts[o + 3], verts[o + 4])
-                        ;
+                emitVertex(vc, mat, verts[o], verts[o + 1], verts[o + 2], r, g, b, a, verts[o + 3], verts[o + 4], entityFormat);
             }
         }
     }
@@ -178,6 +185,16 @@ public final class StackedVolumeMesh {
                                        double blockX, double blockY, double blockZ,
                                        double camX, double camY, double camZ,
                                        int r, int g, int b, float alphaScale) {
+        emitCameraDiscs(vc, mat, centers, count, blockX, blockY, blockZ, camX, camY, camZ, r, g, b, alphaScale, false);
+    }
+
+    public static void emitCameraDiscs(VertexConsumer vc, Matrix4f mat, float[] centers, int count,
+                                       double blockX, double blockY, double blockZ,
+                                       double camX, double camY, double camZ,
+                                       int r, int g, int b, float alphaScale, boolean entityFormat) {
+        if (centers == null) {
+            return;
+        }
         Vector3f worldUp = new Vector3f(0f, 1f, 0f);
         for (int i = 0; i < count; i++) {
             int o = i * CENTER_STRIDE;
@@ -226,14 +243,26 @@ public final class StackedVolumeMesh {
             if (a <= 0) {
                 continue;
             }
-            emitBillboard(vc, mat, px, py, pz, right, up, rW, rH, r, g, b, a);
+            emitBillboard(vc, mat, px, py, pz, right, up, rW, rH, r, g, b, a, entityFormat);
+        }
+    }
+
+    private static void emitVertex(VertexConsumer vc, Matrix4f mat,
+                                   float x, float y, float z,
+                                   int r, int g, int b, int a,
+                                   float u, float v, boolean entityFormat) {
+        var vb = vc.addVertex(mat, x, y, z).setColor(r, g, b, a).setUv(u, v);
+        if (entityFormat) {
+            vb.setOverlay(OverlayTexture.NO_OVERLAY)
+              .setLight(LightTexture.FULL_BRIGHT)
+              .setNormal(0.0f, 1.0f, 0.0f);
         }
     }
 
     private static void emitBillboard(VertexConsumer vc, Matrix4f mat,
                                       float cx, float cy, float cz,
                                       Vector3f right, Vector3f up, float rW, float rH,
-                                      int r, int g, int b, int a) {
+                                      int r, int g, int b, int a, boolean entityFormat) {
         float x0 = cx - right.x * rW - up.x * rH;
         float y0 = cy - right.y * rW - up.y * rH;
         float z0 = cz - right.z * rW - up.z * rH;
@@ -246,10 +275,10 @@ public final class StackedVolumeMesh {
         float x3 = cx - right.x * rW + up.x * rH;
         float y3 = cy - right.y * rW + up.y * rH;
         float z3 = cz - right.z * rW + up.z * rH;
-        vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a).setUv(0f, 1f);
-        vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a).setUv(1f, 1f);
-        vc.addVertex(mat, x2, y2, z2).setColor(r, g, b, a).setUv(1f, 0f);
-        vc.addVertex(mat, x3, y3, z3).setColor(r, g, b, a).setUv(0f, 0f);
+        emitVertex(vc, mat, x0, y0, z0, r, g, b, a, 0f, 1f, entityFormat);
+        emitVertex(vc, mat, x1, y1, z1, r, g, b, a, 1f, 1f, entityFormat);
+        emitVertex(vc, mat, x2, y2, z2, r, g, b, a, 1f, 0f, entityFormat);
+        emitVertex(vc, mat, x3, y3, z3, r, g, b, a, 0f, 0f, entityFormat);
     }
 
     private static int emitDisc(float[] dest, int idx,

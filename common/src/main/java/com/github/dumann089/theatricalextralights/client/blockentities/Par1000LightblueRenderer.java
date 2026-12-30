@@ -113,7 +113,6 @@ public class Par1000LightblueRenderer extends ExtraLightsFixtureRenderer<Par1000
         minecraftRenderModel(poseStack, vertexConsumer, blockState, cachedTiltModel, packedLight, packedOverlay);
     }
 
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
     private static final float MIN_ANGLE_DEG = 7.0f;
     private static final float MAX_ANGLE_DEG = 7.0f;
@@ -171,9 +170,9 @@ public class Par1000LightblueRenderer extends ExtraLightsFixtureRenderer<Par1000
                 float intensity = blockEntity.getPrevIntensity()
                         + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int   color = blockEntity.getColour();
-                float alpha = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
 
                 poseStack.pushPose();
                 poseStack.translate(LENS_OFFSET.x, LENS_OFFSET.y, LENS_OFFSET.z);

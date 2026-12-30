@@ -26,7 +26,6 @@ public class VL6000Renderer extends ExtraLightsFixtureRenderer<VL6000BlockEntity
 
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
 
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
     private static final Vec3 LENS_OFFSET = new Vec3(0.5f, 0.812F, 0.275F);
 
     // Al no tener zoom, dejamos el ángulo fijo (puedes cambiarlo si quieres un rayo más gordo o fino)
@@ -159,7 +158,7 @@ public class VL6000Renderer extends ExtraLightsFixtureRenderer<VL6000BlockEntity
 
                 float intensity = (blockEntity.getPrevIntensity() + ((blockEntity.getIntensity()) - blockEntity.getPrevIntensity()) * partialTick);
                 int color = blockEntity.getColour();
-                float alpha = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
                 VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
 

@@ -7,7 +7,6 @@ import com.github.dumann089.theatricalextralights.config.TheatricalExtraLightsCo
 import com.github.dumann089.theatricalextralights.firework.BurstPattern;
 import com.github.dumann089.theatricalextralights.firework.FireworkColorUtil;
 import com.github.dumann089.theatricalextralights.firework.FireworkPreset;
-import com.github.dumann089.theatricalextralights.firework.BurstPattern;
 import com.github.dumann089.theatricalextralights.firework.FireworkRenderDistances;
 import com.github.dumann089.theatricalextralights.firework.FireworkRocketTracker;
 import com.github.dumann089.theatricalextralights.firework.Spark;
@@ -220,8 +219,8 @@ public class FireworkRocketEntity extends Entity implements EntitySpawnExtension
         fading = tag.getBoolean("Fading");
         burstStarted = tag.getBoolean("BurstStarted");
         if (tag.contains("CustomColorCount")) {
-            int count = tag.getInt("CustomColorCount");
-            customColors = new int[count];
+            int count = Mth.clamp(tag.getInt("CustomColorCount"), 0, 32);
+            customColors = count > 0 ? new int[count] : null;
             for (int i = 0; i < count; i++) {
                 customColors[i] = tag.getInt("CustomColor" + i);
             }
@@ -317,8 +316,8 @@ public class FireworkRocketEntity extends Entity implements EntitySpawnExtension
 
         if (fading) {
             tickFadeMotion(pattern);
+            fadeTicks--;
             if (clientSide) {
-                fadeTicks--;
                 sparks.removeIf(Spark::isDead);
                 int emberEnd = -pattern.getCometEmberTicks();
                 if (fadeTicks <= emberEnd && sparks.isEmpty()) {
@@ -571,8 +570,9 @@ public class FireworkRocketEntity extends Entity implements EntitySpawnExtension
         burstTickIndex = buf.readInt();
         fadeTicks = buf.readInt();
         if (buf.readBoolean()) {
-            customColors = new int[buf.readVarInt()];
-            for (int i = 0; i < customColors.length; i++) {
+            int count = Mth.clamp(buf.readVarInt(), 0, 32);
+            customColors = count > 0 ? new int[count] : null;
+            for (int i = 0; i < count; i++) {
                 customColors[i] = buf.readInt();
             }
         } else {

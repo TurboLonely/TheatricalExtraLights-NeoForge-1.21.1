@@ -28,6 +28,7 @@ public class LensRenderTypes {
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     .setCullState(RenderStateShard.NO_CULL)
+                    .setLightmapState(RenderStateShard.LIGHTMAP)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE) // sin depth write para transparencia
                     .createCompositeState(false)
     );
@@ -50,6 +51,7 @@ public class LensRenderTypes {
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     .setCullState(RenderStateShard.NO_CULL)
+                    .setLightmapState(RenderStateShard.LIGHTMAP)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE) // sin depth write para transparencia
                     .createCompositeState(false)
     );

@@ -31,6 +31,14 @@ public class LedFacadeRenderTypes {
         return surface(GEAR_TEXTURE);
     }
 
+    public static void remove(ResourceLocation texture) {
+        CACHE.remove(texture);
+    }
+
+    public static void clear() {
+        CACHE.clear();
+    }
+
     private static RenderType build(ResourceLocation texture) {
         return RenderType.create(
                 "led_facade_surface",

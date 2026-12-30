@@ -28,10 +28,11 @@ public class SetJetConeAnglePacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> ctx) {
-        ctx.get().queue(() -> {
-            var be = ctx.get().getPlayer().level().getBlockEntity(pos);
-            if (be instanceof HasJetConeAngle jet) {
-                jet.setJetConeAngle(coneangle);
+        NetworkManager.PacketContext context = ctx.get();
+        context.queue(() -> {
+            var be = PacketSecurity.getAuthorizedBlockEntity(context.getPlayer(), pos);
+            if (be instanceof HasJetConeAngle jet && Float.isFinite(coneangle)) {
+                jet.setJetConeAngle(PacketSecurity.clampFinite(coneangle, 0.0f, 180.0f, 15.0f));
             }
         });
     }

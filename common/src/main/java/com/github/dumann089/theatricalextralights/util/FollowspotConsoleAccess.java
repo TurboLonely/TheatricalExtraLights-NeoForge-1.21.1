@@ -13,17 +13,20 @@ public final class FollowspotConsoleAccess {
     }
 
     public static boolean canPlayerUse(ServerPlayer player, BlockPos consolePos) {
-        if (!player.level().isLoaded(consolePos)) {
+        if (player == null || consolePos == null || !player.level().isLoaded(consolePos)) {
             return false;
         }
-        BlockEntity blockEntity = player.level().getBlockEntity(consolePos);
-        if (!(blockEntity instanceof FollowspotConsoleBlockEntity)) {
-            return false;
-        }
-        return player.distanceToSqr(
+        if (player.distanceToSqr(
                 consolePos.getX() + 0.5,
                 consolePos.getY() + 0.5,
                 consolePos.getZ() + 0.5
-        ) <= MAX_USE_DISTANCE_SQR;
+        ) > MAX_USE_DISTANCE_SQR) {
+            return false;
+        }
+        BlockEntity blockEntity = player.level().getBlockEntity(consolePos);
+        if (!(blockEntity instanceof FollowspotConsoleBlockEntity console)) {
+            return false;
+        }
+        return TheatricalNetworkAccess.canPlayerConfigure(player, player.level(), console.getNetworkId());
     }
 }

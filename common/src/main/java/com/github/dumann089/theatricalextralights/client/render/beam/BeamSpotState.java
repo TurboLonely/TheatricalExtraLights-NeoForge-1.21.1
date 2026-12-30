@@ -86,4 +86,9 @@ public final class BeamSpotState {
     private static void prune(long tick) {
         CONES.entrySet().removeIf(e -> tick - e.getValue().tick() > STALE_TICKS);
     }
+
+    /** Clears all cached cone geometry (call on world unload / disconnect). */
+    public static void clear() {
+        CONES.clear();
+    }
 }

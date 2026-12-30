@@ -142,28 +142,38 @@ public final class FollowspotFixtureCameraSession {
 
     private static void registerPlatformCameraHook() {
         forgeCameraHookActive = false;
-        try {
-            Class<?> forgeHook = Class.forName("com.github.dumann089.theatricalextralights.forge.FollowspotCameraForge");
-            forgeHook.getMethod("ensureRegistered").invoke(null);
-            forgeCameraHookActive = true;
-        } catch (ReflectiveOperationException ignored) {
-            // Fabric : camera appliquee par le hook commun a chaque tick
+        String[] hookClasses = {
+                "com.github.dumann089.theatricalextralights.neoforge.FollowspotCameraNeoForge",
+                "com.github.dumann089.theatricalextralights.forge.FollowspotCameraForge"
+        };
+        for (String cls : hookClasses) {
+            try {
+                Class<?> hook = Class.forName(cls);
+                hook.getMethod("ensureRegistered").invoke(null);
+                forgeCameraHookActive = true;
+                return;
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
     }
 
     public static void stop() {
-        if (active != null) {
-            active.finalizeSession();
-            exitFixturePos = active.fixturePos;
-            exitPan = active.getPan();
-            exitTilt = active.getTilt();
+        FollowspotFixtureCameraSession session = active;
+        active = null;
+        if (session != null) {
+            try {
+                session.finalizeSession();
+            } catch (Throwable ignored) {
+            }
+            exitFixturePos = session.fixturePos;
+            exitPan = session.getPan();
+            exitTilt = session.getTilt();
             exitGraceTicks = EXIT_GRACE_TICKS;
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft != null) {
-                active.restoreInput(minecraft);
+                session.restoreInput(minecraft);
             }
         }
-        active = null;
         com.github.dumann089.theatricalextralights.client.blockentities.FollowspotRenderer.resetBeamLengthSmoothing();
     }
 
@@ -312,8 +322,11 @@ public final class FollowspotFixtureCameraSession {
         }
         int storedIntensity = blackoutRestore >= 0 ? blackoutRestore : intensity;
         console.setPreset(slot, true, getPan(), getTilt(), storedIntensity, focus);
-        ModNetworkHandler.CHANNEL.sendToServer(new FollowspotPresetPacket(
-                consolePos, slot, true, getPan(), getTilt(), storedIntensity, focus));
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getConnection() != null) {
+            ModNetworkHandler.CHANNEL.sendToServer(new FollowspotPresetPacket(
+                    consolePos, slot, true, getPan(), getTilt(), storedIntensity, focus));
+        }
         lastPreset = slot;
     }
 
@@ -461,6 +474,10 @@ public final class FollowspotFixtureCameraSession {
 
     private void sendControlNow() {
         dirty = false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getConnection() == null) {
+            return;
+        }
         ModNetworkHandler.CHANNEL.sendToServer(new FollowspotConsoleControlPacket(
                 consolePos, intensity, red, green, blue, focus, getPan(), getTilt()));
     }

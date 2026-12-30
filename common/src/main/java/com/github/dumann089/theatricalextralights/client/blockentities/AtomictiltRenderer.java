@@ -122,7 +122,7 @@ public class AtomictiltRenderer extends ExtraLightsRenderer<AtomictiltBlockEntit
                     Vec3 offset = Vec3.atLowerCornerOf(blockEntity.getBlockPos()).subtract(camera.getPosition());
                     poseStack.translate(offset.x, offset.y, offset.z);
                     preparePoseStack(blockEntity, poseStack, facing, partialTick, isFlipped, blockstate, isHanging);
-                    VertexConsumer beamConsumer = multiBufferSource.getBuffer(TheatricalRenderTypes.BEAM);
+                    VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.getBeam());
 //            poseStack.translate(blockEntity.getFixture().getBeamStartPosition()[0], blockEntity.getFixture().getBeamStartPosition()[1], blockEntity.getFixture().getBeamStartPosition()[2]);
                     float intensity = StrobeRenderHelper.renderedIntensity(blockEntity, partialTicks);
                     int color = blockEntity.getColour();

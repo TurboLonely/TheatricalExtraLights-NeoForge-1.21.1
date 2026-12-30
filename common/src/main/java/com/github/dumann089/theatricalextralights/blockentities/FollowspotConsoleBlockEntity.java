@@ -2,6 +2,7 @@ package com.github.dumann089.theatricalextralights.blockentities;
 
 import com.github.dumann089.theatricalextralights.util.FollowspotDmxHelper;
 import com.github.dumann089.theatricalextralights.util.FollowspotTargetHelper;
+import dev.imabad.theatrical.api.dmx.BelongsToNetwork;
 import dev.imabad.theatrical.blockentities.ClientSyncBlockEntity;
 import dev.imabad.theatrical.blockentities.light.BaseLightBlockEntity;
 import dev.imabad.theatrical.util.UUIDUtil;
@@ -16,7 +17,7 @@ import com.github.dumann089.theatricalextralights.util.BlockEntitySync;
 import java.util.Optional;
 import java.util.UUID;
 
-public class FollowspotConsoleBlockEntity extends ClientSyncBlockEntity {
+public class FollowspotConsoleBlockEntity extends ClientSyncBlockEntity implements BelongsToNetwork {
 
     private UUID networkId = UUIDUtil.NULL;
     private int universe;
@@ -195,19 +196,18 @@ public class FollowspotConsoleBlockEntity extends ClientSyncBlockEntity {
             return;
         }
 
-        dmx[start] = (byte) intensity;
-        dmx[start + 1] = (byte) red;
-        dmx[start + 2] = (byte) green;
-        dmx[start + 3] = (byte) blue;
-        dmx[start + 4] = (byte) focus;
-        dmx[start + 5] = (byte) FollowspotDmxHelper.panToDmxByte(pan);
-        dmx[start + 6] = (byte) FollowspotDmxHelper.tiltToDmxByte(tilt);
-
-        if (light instanceof dev.imabad.theatrical.blockentities.light.BaseDMXConsumerLightBlockEntity consumer) {
-            consumer.consume(dmx);
-        }
         if (light instanceof ExtraLightsLightBlockEntity extra) {
+            // Update only standard 7 control fields directly so extended channels (gobo, prism, shutters) are preserved.
             extra.applyDirectControl(intensity, red, green, blue, focus, pan, tilt);
+        } else if (light instanceof dev.imabad.theatrical.blockentities.light.BaseDMXConsumerLightBlockEntity consumer) {
+            dmx[start] = (byte) intensity;
+            dmx[start + 1] = (byte) red;
+            dmx[start + 2] = (byte) green;
+            dmx[start + 3] = (byte) blue;
+            dmx[start + 4] = (byte) focus;
+            dmx[start + 5] = (byte) FollowspotDmxHelper.panToDmxByte(pan);
+            dmx[start + 6] = (byte) FollowspotDmxHelper.tiltToDmxByte(tilt);
+            consumer.consume(dmx);
         }
     }
 

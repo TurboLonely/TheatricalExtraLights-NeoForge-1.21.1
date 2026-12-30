@@ -58,4 +58,19 @@ public final class FixtureLoopSfx {
         voice.release();
         Minecraft.getInstance().getSoundManager().stop(voice);
     }
+
+    public static void clearAll() {
+        if (VOICES.isEmpty()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        SoundManager sounds = mc != null ? mc.getSoundManager() : null;
+        for (AnchoredLoopSound voice : VOICES.values()) {
+            voice.release();
+            if (sounds != null) {
+                sounds.stop(voice);
+            }
+        }
+        VOICES.clear();
+    }
 }

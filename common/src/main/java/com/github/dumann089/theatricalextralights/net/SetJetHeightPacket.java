@@ -27,10 +27,11 @@ public class SetJetHeightPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            var be = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
-            if (be instanceof HasJetHeight jet) {
-                jet.setJetHeight(height);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            var be = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
+            if (be instanceof HasJetHeight jet && Float.isFinite(height)) {
+                jet.setJetHeight(PacketSecurity.clampFinite(height, 0.1f, 128.0f, 1.0f));
             }
         });
     }

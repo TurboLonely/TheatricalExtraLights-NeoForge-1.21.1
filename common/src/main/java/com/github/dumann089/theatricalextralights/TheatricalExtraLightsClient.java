@@ -148,6 +148,8 @@ public class TheatricalExtraLightsClient {
 
 
         BlockEntityRendererRegistry.register(BlockEntities.CONFETTI_CANNON.get(), ConfettiCannonRenderer::new);
+        BlockEntityRendererRegistry.register(BlockEntities.FIREWORK_LAUNCHER.get(), FireworkLauncherRenderer::new);
+        BlockEntityRendererRegistry.register(BlockEntities.RGB_FIREWORK_LAUNCHER.get(), FireworkLauncherRenderer::new);
         BlockEntityRendererRegistry.register(BlockEntities.FLAME_PROJECTOR.get(), ctx -> new StaticFixtureRenderer<>(ctx));
         BlockEntityRendererRegistry.register(BlockEntities.FLAME_THROWER.get(), FlameThrowerRenderer::new);
         BlockEntityRendererRegistry.register(BlockEntities.FLOW2JET.get(), Flow2JetRenderer::new);
@@ -158,9 +160,7 @@ public class TheatricalExtraLightsClient {
 
         ClientTickEvent.CLIENT_POST.register(client -> {
             if (client.level == null) {
-                com.github.dumann089.theatricalextralights.client.render.beam.shadow.BeamShadowOccluders.clear();
-                LedFacadeRenderer.clearAll();
-                WaterJetClientEffects.clearCache();
+                com.github.dumann089.theatricalextralights.client.ClientEventsHandler.clearClientWorldState(false);
             }
             ConfettiBurstClient.tick();
             DetachedPyroSparks.tick();

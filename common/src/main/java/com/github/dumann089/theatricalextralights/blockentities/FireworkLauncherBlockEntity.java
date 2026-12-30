@@ -61,7 +61,7 @@ public class FireworkLauncherBlockEntity extends ExtraLightsLightBlockEntity imp
     private static final double TUBE_BASE_HEIGHT = 4.0 / 16.0;
 
     protected float fireAccumulator = 0.0f;
-    protected int prevIntensity = 0;
+    protected int lastTriggerDmx = 0;
     protected boolean pendingOneShot = false;
 
     public FireworkLauncherBlockEntity(BlockPos pos, BlockState state) {
@@ -227,34 +227,38 @@ public class FireworkLauncherBlockEntity extends ExtraLightsLightBlockEntity imp
 
     @Override
     public void consume(byte[] dmxValues) {
+        if (dmxValues == null) {
+            return;
+        }
         int start = getChannelStart() > 0 ? getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + getChannelCount());
-        if (ourValues.length < 2) {
+        if (start < 0 || start + 2 > dmxValues.length) {
             return;
         }
 
-        if (storePrev() && level != null) {
-            BlockEntitySync.sendData(this);
-        }
+        boolean prevAdvanced = beginDmxUpdate();
+        int oldIntensity = intensity;
+        int oldTilt = tilt;
+        int oldFocus = focus;
 
-        int newIntensity = safetyArmed ? Byte.toUnsignedInt(ourValues[0]) : 0;
-        if (prevIntensity == 0 && newIntensity > 0) {
+        int newIntensity = safetyArmed ? Byte.toUnsignedInt(dmxValues[start]) : 0;
+        boolean shotTriggered = false;
+        if (lastTriggerDmx == 0 && newIntensity > 0) {
             pendingOneShot = true;
+            shotTriggered = true;
         }
-        prevIntensity = newIntensity;
+        lastTriggerDmx = newIntensity;
 
         intensity = newIntensity;
-        tilt = Byte.toUnsignedInt(ourValues[1]);
-        focus = ourValues.length >= 3 ? Byte.toUnsignedInt(ourValues[2]) : 0;
+        tilt = Byte.toUnsignedInt(dmxValues[start + 1]);
+        focus = start + 2 < dmxValues.length ? Byte.toUnsignedInt(dmxValues[start + 2]) : 0;
         pan = 0;
-        red = (getPreset().getLaunchColor() >> 16) & 0xFF;
-        green = (getPreset().getLaunchColor() >> 8) & 0xFF;
-        blue = getPreset().getLaunchColor() & 0xFF;
+        int launchColor = getPreset().getLaunchColor();
+        red = (launchColor >> 16) & 0xFF;
+        green = (launchColor >> 8) & 0xFF;
+        blue = launchColor & 0xFF;
 
-        if (level != null) {
-            BlockEntitySync.sendData(this);
-        }
-        setChanged();
+        boolean changed = shotTriggered || intensity != oldIntensity || tilt != oldTilt || focus != oldFocus;
+        finishDmxUpdate(changed, prevAdvanced);
     }
 
     @Override
@@ -281,7 +285,7 @@ public class FireworkLauncherBlockEntity extends ExtraLightsLightBlockEntity imp
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putFloat("FireAccumulator", fireAccumulator);
-        tag.putInt("PrevIntensity", prevIntensity);
+        tag.putInt("PrevIntensity", lastTriggerDmx);
         tag.putBoolean("PendingOneShot", pendingOneShot);
     }
 
@@ -290,7 +294,7 @@ public class FireworkLauncherBlockEntity extends ExtraLightsLightBlockEntity imp
         super.loadAdditional(tag, registries);
         setChannelCount(3);
         fireAccumulator = tag.getFloat("FireAccumulator");
-        prevIntensity = tag.getInt("PrevIntensity");
+        lastTriggerDmx = tag.getInt("PrevIntensity");
         pendingOneShot = tag.getBoolean("PendingOneShot");
     }
 

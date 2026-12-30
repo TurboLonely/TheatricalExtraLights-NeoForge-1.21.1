@@ -2,6 +2,7 @@ package com.github.dumann089.theatricalextralights.client.blockentities;
 
 import com.github.dumann089.theatricalextralights.TheatricalExtraLights;
 import com.github.dumann089.theatricalextralights.blockentities.LedFacadeBlockEntity;
+import com.github.dumann089.theatricalextralights.client.IrisCompat;
 import com.github.dumann089.theatricalextralights.client.render.LedFacadeRenderTypes;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -64,12 +65,14 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
 
     public static void clearAll() {
         if (panels.isEmpty()) {
+            LedFacadeRenderTypes.clear();
             return;
         }
         for (Panel panel : panels.values()) {
             release(panel);
         }
         panels.clear();
+        LedFacadeRenderTypes.clear();
     }
 
     private static void ensureScratch(int vRes) {
@@ -105,8 +108,10 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
             Panel panel = acquirePanel(be);
             VertexConsumer off = multiBufferSource.getBuffer(RenderType.entityCutout(panel.offLocation));
             emitFace(off, matrix, worldLight, true, front, OUT, 0f, 0f, 1f, 1f, 1f, 0f, 0f, 1f);
-            VertexConsumer lit = multiBufferSource.getBuffer(LedFacadeRenderTypes.surface(panel.litLocation));
-            emitFace(lit, matrix, LightTexture.FULL_BRIGHT, false, front, LIT_OUT, 0f, 0f, 1f, 1f, 1f, 0f, 0f, 1f);
+            if (!IrisCompat.isRenderingShadowPass()) {
+                VertexConsumer lit = multiBufferSource.getBuffer(LedFacadeRenderTypes.surface(panel.litLocation));
+                emitFace(lit, matrix, LightTexture.FULL_BRIGHT, false, front, LIT_OUT, 0f, 0f, 1f, 1f, 1f, 0f, 0f, 1f);
+            }
         } else {
             VertexConsumer vc = multiBufferSource.getBuffer(RenderType.entityCutout(GEAR_TEXTURE));
             emitFace(vc, matrix, worldLight, true, front, OUT, 0.34f, 0.34f, 0.66f, 0.66f, 0f, 0f, 1f, 1f);
@@ -367,6 +372,7 @@ public class LedFacadeRenderer extends ExtraLightsRenderer<LedFacadeBlockEntity>
             if (panel.offLocation != null) mc.getTextureManager().release(panel.offLocation);
             if (panel.litLocation != null) mc.getTextureManager().release(panel.litLocation);
         }
+        if (panel.litLocation != null) LedFacadeRenderTypes.remove(panel.litLocation);
         if (panel.offTexture != null) panel.offTexture.close();
         if (panel.litTexture != null) panel.litTexture.close();
     }

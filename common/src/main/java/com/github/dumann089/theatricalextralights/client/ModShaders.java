@@ -92,7 +92,7 @@ public class ModShaders {
     }
 
     public static boolean canUseRaymarch() {
-        return beamRaymarchShader != null && !isIrisShaderpackActive();
+        return beamRaymarchShader != null;
     }
 
     public static void updateRaymarchConfig() {
@@ -187,10 +187,6 @@ public class ModShaders {
     }
 
     public static RenderType getGoboRenderType(ResourceLocation texture) {
-        if (isIrisShaderpackActive()) {
-            return getGoboFallbackRenderType(texture);
-        }
-
         return RENDER_TYPE_CACHE.computeIfAbsent(texture, tex -> {
             RenderType.CompositeState state =
                     RenderType.CompositeState.builder()
@@ -225,9 +221,7 @@ public class ModShaders {
         return GOBO_FALLBACK_CACHE.computeIfAbsent(texture, tex -> {
             RenderType.CompositeState state =
                     RenderType.CompositeState.builder()
-                            .setShaderState(
-                                    RenderStateShard.RENDERTYPE_BEACON_BEAM_SHADER
-                            )
+                            .setShaderState(RenderStateShard.RENDERTYPE_EYES_SHADER)
                             .setTextureState(
                                     new RenderStateShard.TextureStateShard(
                                             tex,
@@ -237,21 +231,16 @@ public class ModShaders {
                             )
                             .setTexturingState(CLAMP_TEXTURING)
                             .setTransparencyState(ADDITIVE_TRANSPARENCY)
-                            .setDepthTestState(
-                                    new RenderStateShard.DepthTestStateShard(
-                                            "lequal_depth",
-                                            515
-                                    )
-                            )
-                            .setCullState(
-                                    new RenderStateShard.CullStateShard(false)
-                            )
+                            .setLightmapState(RenderStateShard.LIGHTMAP)
+                            .setOverlayState(RenderStateShard.OVERLAY)
+                            .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
+                            .setCullState(RenderStateShard.NO_CULL)
                             .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                             .createCompositeState(false);
 
             return RenderType.create(
                     "gobo_projector_fallback",
-                    DefaultVertexFormat.POSITION_TEX_COLOR,
+                    DefaultVertexFormat.NEW_ENTITY,
                     VertexFormat.Mode.QUADS,
                     256,
                     false,
@@ -307,9 +296,7 @@ public class ModShaders {
         return VOLUMETRIC_FALLBACK_CACHE.computeIfAbsent(texture, tex -> {
             RenderType.CompositeState state =
                     RenderType.CompositeState.builder()
-                            .setShaderState(
-                                    RenderStateShard.RENDERTYPE_BEACON_BEAM_SHADER
-                            )
+                            .setShaderState(RenderStateShard.RENDERTYPE_EYES_SHADER)
                             .setTextureState(
                                     new RenderStateShard.TextureStateShard(
                                             tex,
@@ -319,21 +306,16 @@ public class ModShaders {
                             )
                             .setTexturingState(CLAMP_TEXTURING)
                             .setTransparencyState(ADDITIVE_TRANSPARENCY)
-                            .setDepthTestState(
-                                    new RenderStateShard.DepthTestStateShard(
-                                            "lequal_depth",
-                                            515
-                                    )
-                            )
-                            .setCullState(
-                                    new RenderStateShard.CullStateShard(false)
-                            )
+                            .setLightmapState(RenderStateShard.LIGHTMAP)
+                            .setOverlayState(RenderStateShard.OVERLAY)
+                            .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
+                            .setCullState(RenderStateShard.NO_CULL)
                             .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                             .createCompositeState(false);
 
             return RenderType.create(
                     "volumetric_beam_fallback",
-                    DefaultVertexFormat.POSITION_TEX_COLOR,
+                    DefaultVertexFormat.NEW_ENTITY,
                     VertexFormat.Mode.QUADS,
                     65536,
                     false,

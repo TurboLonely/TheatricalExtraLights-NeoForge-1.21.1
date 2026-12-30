@@ -126,7 +126,7 @@ public class washledRenderer extends ExtraLightsRenderer<washledBlockEntity> {
                     int a = (int) ((intensity / 255f) * 255);
 
                     Vec3 offset = Vec3.atLowerCornerOf(blockEntity.getBlockPos()).subtract(camera.getPosition());
-                    VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.BEAM);
+                    VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.getBeam());
 
                     float[][] beamPositions = {
                             {0.703F, 1.07F, 0.309F },

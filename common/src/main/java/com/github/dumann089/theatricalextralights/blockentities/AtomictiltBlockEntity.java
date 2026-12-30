@@ -81,7 +81,8 @@ public class AtomictiltBlockEntity extends ExtraLightsLightBlockEntity
         if (personalities == null || personalities.isEmpty()) {
             return 6;
         }
-        return personalities.get(activePersonalityIndex).getChannelCount();
+        int safeIdx = Math.max(0, Math.min(activePersonalityIndex, personalities.size() - 1));
+        return personalities.get(safeIdx).getChannelCount();
     }
 
     private boolean usesStrobeChannel() {
@@ -228,12 +229,15 @@ public class AtomictiltBlockEntity extends ExtraLightsLightBlockEntity
 
     @Override
     public void consume(byte[] dmxValues) {
-        int channelCount = getPersonalityChannelCount();
-        int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelCount);
-        if (ourValues.length < channelCount) {
+        if (dmxValues == null) {
             return;
         }
+        int channelCount = getPersonalityChannelCount();
+        int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (start < 0 || start + channelCount > dmxValues.length) {
+            return;
+        }
+        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelCount);
         boolean prevAdvanced = beginDmxUpdate();
         int _pi = intensity, _pr = red, _pg = green, _pb = blue, _pf = focus, _pp = pan, _pt = tilt, _ps = strobe;
         int _rawTilt = rawTiltDmx;
@@ -282,7 +286,9 @@ public class AtomictiltBlockEntity extends ExtraLightsLightBlockEntity
         int oldTilt = tilt;
         super.read(tag);
         if (tag.contains("activePersonality")) {
-            activePersonalityIndex = tag.getInt("activePersonality");
+            List<DMXPersonality> personalities = getFixture().getDMXPersonalities();
+            int maxIdx = (personalities == null || personalities.isEmpty()) ? 0 : personalities.size() - 1;
+            activePersonalityIndex = Math.max(0, Math.min(tag.getInt("activePersonality"), maxIdx));
         }
         if (tag.contains("strobe")) {
             strobe = tag.getInt("strobe");

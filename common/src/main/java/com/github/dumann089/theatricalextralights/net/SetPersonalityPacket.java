@@ -28,8 +28,9 @@ public class SetPersonalityPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            BlockEntity be = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            BlockEntity be = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
             if (be instanceof HasPersonality hp) {
                 hp.setActivePersonality(personalityIndex);
             }

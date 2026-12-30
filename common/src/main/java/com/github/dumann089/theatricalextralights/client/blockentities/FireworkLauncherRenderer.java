@@ -7,27 +7,28 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.imabad.theatrical.TheatricalExpectPlatform;
 import dev.imabad.theatrical.blocks.HangableBlock;
-import com.github.dumann089.theatricalextralights.client.blockentities.ExtraLightsRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
-public class FireworkLauncherRenderer extends ExtraLightsRenderer<FireworkLauncherBlockEntity> {
-    private BakedModel cachedTiltModel;
+public class FireworkLauncherRenderer<T extends FireworkLauncherBlockEntity> extends ExtraLightsRenderer<T> {
+    private final Map<ResourceLocation, BakedModel> cachedTiltModels = new HashMap<>();
 
     public FireworkLauncherRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
     }
 
     @Override
-    public void renderModel(FireworkLauncherBlockEntity blockEntity, PoseStack poseStack, VertexConsumer vertexConsumer, Direction facing, float partialTicks, boolean isFlipped, BlockState blockState, boolean isHanging, int packedLight, int packedOverlay) {
-        if (cachedTiltModel == null) {
-            cachedTiltModel = TheatricalExpectPlatform.getBakedModel(blockEntity.getFixture().getTiltModel());
-        }
+    public void renderModel(T blockEntity, PoseStack poseStack, VertexConsumer vertexConsumer, Direction facing, float partialTicks, boolean isFlipped, BlockState blockState, boolean isHanging, int packedLight, int packedOverlay) {
+        ResourceLocation modelId = blockEntity.getFixture().getTiltModel();
+        BakedModel tiltModel = cachedTiltModels.computeIfAbsent(modelId, TheatricalExpectPlatform::getBakedModel);
 
         poseStack.translate(0.5f, 0, 0.5f);
         if (isHanging) {
@@ -62,15 +63,15 @@ public class FireworkLauncherRenderer extends ExtraLightsRenderer<FireworkLaunch
         poseStack.translate(pivot[0], pivot[1], pivot[2]);
         poseStack.mulPose(Axis.ZP.rotationDegrees(tiltDegrees));
         poseStack.translate(-pivot[0], -pivot[1], -pivot[2]);
-        minecraftRenderModel(poseStack, vertexConsumer, blockState, cachedTiltModel, packedLight, packedOverlay);
+        minecraftRenderModel(poseStack, vertexConsumer, blockState, tiltModel, packedLight, packedOverlay);
     }
 
     @Override
-    public void beforeRenderBeam(FireworkLauncherBlockEntity blockEntity, PoseStack poseStack, VertexConsumer vertexConsumer, MultiBufferSource multiBufferSource, Direction facing, float partialTicks, boolean isFlipped, BlockState blockstate, boolean isHanging, int packedLight, int packedOverlay) {
+    public void beforeRenderBeam(T blockEntity, PoseStack poseStack, VertexConsumer vertexConsumer, MultiBufferSource multiBufferSource, Direction facing, float partialTicks, boolean isFlipped, BlockState blockstate, boolean isHanging, int packedLight, int packedOverlay) {
     }
 
     @Override
-    public void preparePoseStack(FireworkLauncherBlockEntity blockEntity, PoseStack poseStack, Direction facing, float partialTicks, boolean isFlipped, BlockState blockState, boolean isHanging) {
+    public void preparePoseStack(T blockEntity, PoseStack poseStack, Direction facing, float partialTicks, boolean isFlipped, BlockState blockState, boolean isHanging) {
         FixtureMountTransform.apply(poseStack, blockEntity);
     }
 }

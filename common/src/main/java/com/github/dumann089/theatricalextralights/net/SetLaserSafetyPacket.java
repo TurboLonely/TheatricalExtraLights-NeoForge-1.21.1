@@ -30,15 +30,9 @@ public class SetLaserSafetyPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            Player player = contextSupplier.get().getPlayer();
-            if (player == null || player.level() == null) {
-                return;
-            }
-            if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 64.0 * 64.0) {
-                return;
-            }
-            BlockEntity be = player.level().getBlockEntity(pos);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            BlockEntity be = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
             if (be instanceof LaserBlockEntity laser) {
                 laser.setEmergencyStop(emergencyStop);
             }

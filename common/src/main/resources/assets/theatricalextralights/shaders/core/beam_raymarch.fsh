@@ -101,10 +101,15 @@ float blockShadowPCF(float u, float v, float zDist) {
     vec2 base = floor(fTex);
     vec2 frac = clamp(fTex - base, 0.0, 1.0);
     float bias = 0.25 + zDist * 0.008;
-    float s00 = zDist <= sampleShadowDepth(base) + bias ? 1.0 : 0.0;
-    float s10 = zDist <= sampleShadowDepth(base + vec2(1.0, 0.0)) + bias ? 1.0 : 0.0;
-    float s01 = zDist <= sampleShadowDepth(base + vec2(0.0, 1.0)) + bias ? 1.0 : 0.0;
-    float s11 = zDist <= sampleShadowDepth(base + vec2(1.0, 1.0)) + bias ? 1.0 : 0.0;
+    float unoccludedThreshold = VoxelCell - 0.05;
+    float d00 = sampleShadowDepth(base);
+    float d10 = sampleShadowDepth(base + vec2(1.0, 0.0));
+    float d01 = sampleShadowDepth(base + vec2(0.0, 1.0));
+    float d11 = sampleShadowDepth(base + vec2(1.0, 1.0));
+    float s00 = (d00 >= unoccludedThreshold || zDist <= d00 + bias) ? 1.0 : 0.0;
+    float s10 = (d10 >= unoccludedThreshold || zDist <= d10 + bias) ? 1.0 : 0.0;
+    float s01 = (d01 >= unoccludedThreshold || zDist <= d01 + bias) ? 1.0 : 0.0;
+    float s11 = (d11 >= unoccludedThreshold || zDist <= d11 + bias) ? 1.0 : 0.0;
     return mix(mix(s00, s10, frac.x), mix(s01, s11, frac.x), frac.y);
 }
 

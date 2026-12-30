@@ -36,7 +36,7 @@ public final class BeamSpotLighting {
      */
     private record Memo(BlockPos pos, long tick, double distance, float radius) {}
 
-    private static volatile Memo memo;
+    private static final ThreadLocal<Memo> MEMO = new ThreadLocal<>();
 
     /**
      * Rayon de la tache pour ce projecteur.
@@ -54,7 +54,7 @@ public final class BeamSpotLighting {
 
         long tick = level.getGameTime();
 
-        Memo current = memo;
+        Memo current = MEMO.get();
         if (current != null && current.tick == tick && current.pos.equals(fixturePos)
                 && current.distance == distance) {
             return current.radius > 0f ? current.radius : Float.NaN;
@@ -62,14 +62,14 @@ public final class BeamSpotLighting {
 
         BeamSpotState.Cone cone = BeamSpotState.cone(fixturePos, tick);
         if (cone == null) {
-            memo = new Memo(fixturePos.immutable(), tick, distance, -1f);
+            MEMO.set(new Memo(fixturePos.immutable(), tick, distance, -1f));
             return Float.NaN;
         }
 
         float radius = Math.max(MIN_RADIUS,
                 Math.min(cone.radiusAt(distance), TheatricalExtraLightsConfig.getSpotMaxRadius()));
 
-        memo = new Memo(fixturePos.immutable(), tick, distance, radius);
+        MEMO.set(new Memo(fixturePos.immutable(), tick, distance, radius));
         return radius;
     }
 }

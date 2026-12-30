@@ -18,8 +18,11 @@ import com.github.dumann089.theatricalextralights.client.render.beam.raymarch.Sc
 import com.github.dumann089.theatricalextralights.config.TheatricalExtraLightsConfig;
 import com.github.dumann089.theatricalextralights.entities.ModEntities;
 import com.github.dumann089.theatricalextralights.items.Items;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import org.joml.Matrix4f;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -165,6 +168,8 @@ public final class TheatricalExtraLightsNeoForgeClient {
     private static void onRenderLevelStage(final RenderLevelStageEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
+            GoboGPUProjector.clearIrisQueue();
+            RaymarchBeamRenderer.clearPending();
             return;
         }
 
@@ -177,14 +182,81 @@ public final class TheatricalExtraLightsNeoForgeClient {
             return;
         }
 
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            boolean hasGobos = GoboGPUProjector.hasPendingIrisProjectors();
+            boolean hasBeams = RaymarchBeamRenderer.hasIrisPendingBeams();
+            if (hasGobos || hasBeams) {
+                if (ModShaders.isIrisShaderpackActive()) {
+                    renderIrisPostFinal(minecraft, event, hasGobos, hasBeams);
+                } else {
+                    GoboGPUProjector.clearIrisQueue();
+                    RaymarchBeamRenderer.clearPending();
+                }
+            }
+            return;
+        }
+
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
 
         PoseStack poseStack = event.getPoseStack();
+        if (poseStack == null) {
+            return;
+        }
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         DetachedPyroSparks.render(poseStack, buffers, event.getCamera(),
                 event.getPartialTick().getGameTimeDeltaPartialTick(false));
         buffers.endBatch(LensRenderTypes.LENS);
+    }
+
+    /**
+     * Composites queued GPU gobo projections and raymarched volumetric beams onto
+     * {@code mainRenderTarget} right after Iris / Complementary finishes its {@code final}
+     * post-processing pass, using Iris's exact {@code depthtex0} depth buffer.
+     */
+    private static void renderIrisPostFinal(Minecraft minecraft, RenderLevelStageEvent event,
+                                            boolean hasGobos, boolean hasBeams) {
+        var main = minecraft.getMainRenderTarget();
+        if (main == null) {
+            GoboGPUProjector.clearIrisQueue();
+            RaymarchBeamRenderer.clearPending();
+            return;
+        }
+        Matrix4f prevProj = new Matrix4f(RenderSystem.getProjectionMatrix());
+        VertexSorting prevSorting = RenderSystem.getVertexSorting();
+        var mvStack = RenderSystem.getModelViewStack();
+        mvStack.pushMatrix();
+        try {
+            main.bindWrite(true);
+            RenderSystem.disableScissor();
+            SceneDepthCopy.beginFrame();
+            SceneDepthCopy.capture();
+            if (!SceneDepthCopy.hasDepth()) {
+                return;
+            }
+            mvStack.set(event.getModelViewMatrix());
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(event.getProjectionMatrix(), VertexSorting.DISTANCE_TO_ORIGIN);
+
+            float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+            if (hasGobos) {
+                GoboGPUProjector.renderIrisPostFinal(event.getCamera(), partialTick);
+            }
+            if (hasBeams) {
+                RaymarchBeamRenderer.renderIrisPostFinal(event.getCamera(), partialTick);
+            }
+        } finally {
+            GoboGPUProjector.clearIrisQueue();
+            RaymarchBeamRenderer.clearPending();
+            RenderSystem.setProjectionMatrix(prevProj, prevSorting);
+            mvStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+            RenderSystem.defaultBlendFunc();
+            main.bindWrite(false);
+        }
     }
 }

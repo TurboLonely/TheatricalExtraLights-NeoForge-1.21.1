@@ -27,11 +27,14 @@ public class LedFacadeFramesPacket extends BaseS2CMessage {
     public LedFacadeFramesPacket(RegistryFriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
         int n = buf.readVarInt();
+        if (n < 0 || n > 512) {
+            throw new IllegalArgumentException("Invalid LED facade frame count: " + n);
+        }
         this.offsets = new int[n];
         this.frames = new byte[n][];
         for (int i = 0; i < n; i++) {
             this.offsets[i] = buf.readVarInt();
-            this.frames[i] = buf.readByteArray();
+            this.frames[i] = buf.readByteArray(512);
         }
     }
 

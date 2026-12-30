@@ -96,7 +96,8 @@ public class StrobeBlockEntity extends ExtraLightsLightBlockEntity implements Ha
         if (personalities == null || personalities.isEmpty()) {
             return 4;
         }
-        return personalities.get(activePersonalityIndex).getChannelCount();
+        int safeIdx = Math.max(0, Math.min(activePersonalityIndex, personalities.size() - 1));
+        return personalities.get(safeIdx).getChannelCount();
     }
 
     private boolean usesStrobeChannel() {
@@ -267,12 +268,15 @@ public class StrobeBlockEntity extends ExtraLightsLightBlockEntity implements Ha
 
     @Override
     public void consume(byte[] dmxValues) {
-        int channelCount = getPersonalityChannelCount();
-        int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelCount);
-        if (ourValues.length < channelCount) {
+        if (dmxValues == null) {
             return;
         }
+        int channelCount = getPersonalityChannelCount();
+        int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (start < 0 || start + channelCount > dmxValues.length) {
+            return;
+        }
+        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelCount);
         boolean prevAdvanced = beginDmxUpdate();
         int _pi = intensity, _pr = red, _pg = green, _pb = blue, _pf = focus, _ps = strobe;
 
@@ -359,11 +363,13 @@ public class StrobeBlockEntity extends ExtraLightsLightBlockEntity implements Ha
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        if (tag.contains("activePersonality")) {
-            setActivePersonality(tag.getInt("activePersonality"));
-        } else {
-            setActivePersonality(FOCUS_STROBE_6CH_MODE);
-        }
+        List<DMXPersonality> personalities = getFixture().getDMXPersonalities();
+        int maxIdx = (personalities == null || personalities.isEmpty()) ? 0 : personalities.size() - 1;
+        int loadedPersonality = tag.contains("activePersonality")
+                ? tag.getInt("activePersonality")
+                : FOCUS_STROBE_6CH_MODE;
+        activePersonalityIndex = Math.max(0, Math.min(loadedPersonality, maxIdx));
+        setChannelCount(getPersonalityChannelCount());
         if (tag.contains("strobe")) {
             strobe = tag.getInt("strobe");
             prevStrobe = strobe;

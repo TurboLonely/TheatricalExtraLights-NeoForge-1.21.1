@@ -52,8 +52,9 @@ public class SetMountTransformPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            BlockEntity blockEntity = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            BlockEntity blockEntity = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
             if (!(blockEntity instanceof ExtraLightsLightBlockEntity lightBlockEntity)) {
                 return;
             }

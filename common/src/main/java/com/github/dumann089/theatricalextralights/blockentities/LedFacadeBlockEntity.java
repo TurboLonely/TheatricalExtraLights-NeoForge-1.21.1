@@ -201,17 +201,40 @@ public class LedFacadeBlockEntity extends ExtraLightsLightBlockEntity {
 
     /** Stocke la trame d'un univers (offset). Appelé par {@link #consume} et les sous-consommateurs. */
     public void storeFrame(int offset, byte[] frame) {
-        if (level == null || level.isClientSide || offset < 0) {
+        if (level == null || level.isClientSide || offset < 0 || frame == null) {
             return;
         }
         ensureFrameCapacity(offset + 1);
-        byte[] buf = new byte[DMX_CHANNELS_PER_UNIVERSE];
-        System.arraycopy(frame, 0, buf, 0, Math.min(DMX_CHANNELS_PER_UNIVERSE, frame.length));
-        if (!Arrays.equals(buf, universeFrames[offset])) {
-            universeFrames[offset] = buf;
-            changedUniverses.set(offset);
-            framesDirty = true;
+        int copyLen = Math.min(DMX_CHANNELS_PER_UNIVERSE, frame.length);
+        byte[] existing = universeFrames[offset];
+        if (existing != null) {
+            boolean differs = false;
+            for (int i = 0; i < copyLen; i++) {
+                if (existing[i] != frame[i]) {
+                    differs = true;
+                    break;
+                }
+            }
+            if (!differs) {
+                for (int i = copyLen; i < DMX_CHANNELS_PER_UNIVERSE; i++) {
+                    if (existing[i] != 0) {
+                        differs = true;
+                        break;
+                    }
+                }
+            }
+            if (!differs) {
+                return;
+            }
         }
+        byte[] buf = existing != null ? existing : new byte[DMX_CHANNELS_PER_UNIVERSE];
+        if (copyLen < DMX_CHANNELS_PER_UNIVERSE) {
+            Arrays.fill(buf, copyLen, DMX_CHANNELS_PER_UNIVERSE, (byte) 0);
+        }
+        System.arraycopy(frame, 0, buf, 0, copyLen);
+        universeFrames[offset] = buf;
+        changedUniverses.set(offset);
+        framesDirty = true;
     }
 
     private void ensureFrameCapacity(int size) {
@@ -310,7 +333,7 @@ public class LedFacadeBlockEntity extends ExtraLightsLightBlockEntity {
     @Override
     public void setUniverse(int dmxUniverse) {
         removeAllSubConsumers();
-        super.setUniverse(dmxUniverse);
+        super.setUniverse(Math.max(0, Math.min(32767, dmxUniverse)));
         rebuildSubConsumers();
     }
 
@@ -324,7 +347,7 @@ public class LedFacadeBlockEntity extends ExtraLightsLightBlockEntity {
     @Override
     public void setChannelStartPoint(int channelStartPoint) {
         removeAllSubConsumers();
-        super.setChannelStartPoint(channelStartPoint);
+        super.setChannelStartPoint(Math.max(1, Math.min(DMX_CHANNELS_PER_UNIVERSE, channelStartPoint)));
         updateChannelFootprint();
         rebuildSubConsumers();
     }
@@ -475,7 +498,11 @@ public class LedFacadeBlockEntity extends ExtraLightsLightBlockEntity {
             smoothing = Math.max(0, Math.min(MAX_SMOOTHING, tag.getInt("smoothing")));
         }
         if (tag.contains("activePixels")) {
-            activePixels = BitSet.valueOf(tag.getByteArray("activePixels"));
+            byte[] raw = tag.getByteArray("activePixels");
+            if (raw.length > 8192) {
+                raw = Arrays.copyOf(raw, 8192);
+            }
+            activePixels = BitSet.valueOf(raw).get(0, resolution * resolution);
         }
         updateChannelFootprint();
         if (level != null && !level.isClientSide) {

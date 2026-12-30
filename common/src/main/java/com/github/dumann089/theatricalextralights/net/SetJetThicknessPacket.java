@@ -27,10 +27,11 @@ public class SetJetThicknessPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> ctx) {
-        ctx.get().queue(() -> {
-            var be = ctx.get().getPlayer().level().getBlockEntity(pos);
-            if (be instanceof HasJetThickness jet) {
-                jet.setJetThickness(thickness);
+        NetworkManager.PacketContext context = ctx.get();
+        context.queue(() -> {
+            var be = PacketSecurity.getAuthorizedBlockEntity(context.getPlayer(), pos);
+            if (be instanceof HasJetThickness jet && Float.isFinite(thickness)) {
+                jet.setJetThickness(PacketSecurity.clampFinite(thickness, 0.01f, 32.0f, 0.25f));
             }
         });
     }

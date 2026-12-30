@@ -38,10 +38,15 @@ Work done in this port, on top of the upstream sources:
   `RegistryFriendlyByteBuf`-based networking, screen input handling, and more).
 - Reworked the networking layer for the NeoForge payload system (including dedicated-server S2C
   payload registration and gobo upload sanitization / bounds validation).
-- Rebuilt volumetric beam & gobo depth-shadow rendering for NeoForge 1.21.1: replaced the coarse
-  3D voxel grid with a 64×64 light-space exact block-depth shadow map, fixed MC 1.21.1
-  `RenderLevelStageEvent` camera/modelview matrix alignment, post-translucent scene depth capture,
-  and all missing blockstate/particle/model textures.
+- Rebuilt volumetric beam & gobo depth-shadow rendering for NeoForge 1.21.1 with full **Sodium 0.8 +
+  Iris 1.8 + Complementary Shaders** compatibility: renders full raymarched volumetric beams, GPU
+  gobo projections, and 64×64 light-space exact depth shadows post-final via `AFTER_LEVEL` against
+  Iris's `depthtex0` with format-matched depth blitting, skips Iris shadow passes for beams, and
+  routes 2D/4D beams and legacy slice fallbacks through shaderpack-safe emissive programs.
+- Restored NeoForge `FollowspotCameraNeoForge` operator aiming, registered tilting mortar renderers
+  for all 73 firework launchers, added Survival self-drop loot tables and `mineable/pickaxe` tags
+  for all 202 blocks, hardened all C2S/S2C network packets, and eliminated `VolumetricBeamRenderer`
+  2.1 MB/fixture heap overhead.
 - Fixed dedicated-server crashes across 100+ fixture blocks and water-jet block entities, eliminated
   Sodium chunk-rebuild thrashing, and optimized laser, water-jet, LED facade, and DMX bridge
   performance.
@@ -64,9 +69,10 @@ Remaining technical notes:
 
 - **Entity shadows per beam:** Dynamic entity shadow casting tracks up to 8 entities per active beam
   (blocks are occluded with an exact 64×64 light-space depth shadow map).
-- **Iris / Oculus shaderpacks:** When an Iris shaderpack is active, volumetric beams automatically
-  fall back to the legacy slice renderer because custom post-scene shaders cannot read Iris's
-  deferred depth buffer.
+- **Sodium + Iris + Complementary Shaders:** Supported natively as of `1.4.12.2`! Raymarched
+  volumetric beams, GPU gobo projections, and 64×64 depth shadows composite post-final (`AFTER_LEVEL`)
+  against Iris's exact `depthtex0` depth buffer, while opaque fixture bodies cast shadows and beams
+  skip Iris's shadow pass.
 
 If you encounter any new bugs in this port, please open an issue in this repository.
 
@@ -178,8 +184,9 @@ retained, as required by the license. If you redistribute this or a modified ver
 
 **本移植版改动：** 移除 Fabric / Forge 模块（仅保留 NeoForge）、移除可选的 Shimmer 兼容层
 （`ReloadShaderManager` 注入及其着色器资源类，仅适用于 1.20.1 渲染栈）、完成 1.21.1 API
-迁移与网络层重做、重做体积光束与 Gobo 深度阴影渲染管线、补全所有缺失材质/方块状态，并进行了
-专用服务器兼容性、安全性与 Sodium/渲染性能优化。
+迁移与网络层重做、重做体积光束与 Gobo 深度阴影渲染管线并完整适配 **Sodium 0.8 + Iris 1.8 + Complementary 光影**、
+恢复追光灯操控视角与全部 73 种烟花发射器俯仰炮管渲染、补全 202 个方块生存掉落表与所有缺失材质/方块状态，并进行了
+专用服务器兼容性、全网络包权限校验与内存/渲染性能优化。
 
 **内置汉化：** 本移植版已将简体中文语言文件直接内置进模组 jar
 （`assets/theatricalextralights/lang/zh_cn.json`），把游戏语言设为「简体中文」即自动生效，
@@ -189,6 +196,6 @@ retained, as required by the license. If you redistribute this or a modified ver
 紫黑格子缺失材质/破坏粒子）均已在 **`1.4.12.1` 中全部修复**。其余技术说明：
 
 - 每束活动光束的动态实体阴影最多跟踪 8 个实体（方块遮挡已改用精确的 64×64 光源空间深度阴影图）。
-- 开启 Iris / Oculus 光影包时，体积光束会自动回退至传统切片渲染（因自定义着色器无法读取光影延迟深度缓冲）。
+- **Sodium + Iris + Complementary 光影支持：** 自 `1.4.12.2` 起已原生支持在 Iris / Complementary 光影下运行**完整的 Raymarch 体积光束、GPU Gobo 图案投影与 64×64 精确深度阴影**（基于 `AFTER_LEVEL` 后处理管线与精确深度格式拷贝），同时灯体正常投射光影阴影、光束自动跳过光影阴影通道。
 
 如发现新问题，请在本仓库提交 Issue，请勿打扰原作者。

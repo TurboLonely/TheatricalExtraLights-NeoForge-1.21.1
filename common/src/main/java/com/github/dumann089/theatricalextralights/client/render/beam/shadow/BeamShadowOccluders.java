@@ -35,6 +35,7 @@ public final class BeamShadowOccluders {
     public static final int MAX_BOXES = 8;
     private static final float MAX_SHADOW_DIST = 96.0f;
     private static final int REBUILD_TICKS = 10;
+    private static final int MIN_MOVING_REBUILD_TICKS = 2;
     private static final long EXPIRE_TICKS = 200;
 
     /** Immutable snapshot pushed to shader uniforms (safe across deferred LazyRenderer passes). */
@@ -103,9 +104,13 @@ public final class BeamShadowOccluders {
         float safeH = Math.max(heightScale, 0.05f);
         float shadowDist = Mth.clamp(length, 4.0f, MAX_SHADOW_DIST);
 
-        if (e.texture == null
-                || tick - e.lastBuildTick >= REBUILD_TICKS
-                || !e.matchesGeometry(origin, dir, axisU, safeTan, safeBaseR, safeW, safeH, shadowDist)) {
+        long age = tick - e.lastBuildTick;
+        boolean needsRebuild = e.texture == null
+                || age < 0
+                || age >= REBUILD_TICKS
+                || (age >= MIN_MOVING_REBUILD_TICKS
+                    && !e.matchesGeometry(origin, dir, axisU, safeTan, safeBaseR, safeW, safeH, shadowDist));
+        if (needsRebuild) {
             rebuildDepthMap(level, fixture, e, origin, dir, axisU, axisV, shadowDist, safeTan, safeBaseR, safeW, safeH);
             e.lastBuildTick = tick;
         }
@@ -115,7 +120,7 @@ public final class BeamShadowOccluders {
             e.lastEntityFrame = frameCounter;
         }
 
-        if (tick - lastSweepTick > 100) {
+        if (tick < lastSweepTick || tick - lastSweepTick > 100) {
             lastSweepTick = tick;
             sweep(tick);
         }
@@ -390,5 +395,7 @@ public final class BeamShadowOccluders {
             if (e.texture != null) e.texture.close();
         }
         CACHE.clear();
+        lastSweepTick = Long.MIN_VALUE;
+        frameCounter = 0;
     }
 }

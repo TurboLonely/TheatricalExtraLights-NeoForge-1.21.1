@@ -44,6 +44,7 @@ public class DWTPanelBlockEntity extends ExtraLightsLightBlockEntity {
     @Override
     public void consume(byte[] dmxValues) {
         int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] v = Arrays.copyOfRange(dmxValues, start, start + CHANNEL_COUNT);
         if (v.length < CHANNEL_COUNT) {
             return;

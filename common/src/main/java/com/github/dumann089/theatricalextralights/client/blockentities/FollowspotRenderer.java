@@ -158,7 +158,7 @@ public class FollowspotRenderer extends ExtraLightsFixtureRenderer<FollowspotBlo
                         : rawLength;
                 float beamSize = blockEntity.getFixture().getBeamWidth();
 
-                VertexConsumer builder = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 poseStack.pushPose();
                 if (!operatorView) {
                     poseStack.translate(beam[0], beam[1], beam[2]);

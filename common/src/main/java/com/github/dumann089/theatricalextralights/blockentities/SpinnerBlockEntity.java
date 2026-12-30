@@ -110,6 +110,7 @@ public class SpinnerBlockEntity extends ExtraLightsLightBlockEntity
     @Override
     public void consume(byte[] dmxValues) {
         int start = getChannelStart() > 0 ? getChannelStart() - 1 : 0;
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + 1);
         if (ourValues.length < 1) return;
         intensity = Byte.toUnsignedInt(ourValues[0]);

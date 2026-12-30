@@ -94,10 +94,15 @@ float blockShadowPCF(float u, float v, float zDist, float radius, float ndotl) {
     float sinTerm = sqrt(max(0.0, 1.0 - ndotl * ndotl));
     float slopeBias = min(1.5, texelWorld * 0.75 * sinTerm / max(ndotl, 0.2));
     float bias = 0.22 + slopeBias;
-    float s00 = zDist <= sampleShadowDepth(base) + bias ? 1.0 : 0.0;
-    float s10 = zDist <= sampleShadowDepth(base + vec2(1.0, 0.0)) + bias ? 1.0 : 0.0;
-    float s01 = zDist <= sampleShadowDepth(base + vec2(0.0, 1.0)) + bias ? 1.0 : 0.0;
-    float s11 = zDist <= sampleShadowDepth(base + vec2(1.0, 1.0)) + bias ? 1.0 : 0.0;
+    float unoccludedThreshold = VoxelCell - 0.05;
+    float d00 = sampleShadowDepth(base);
+    float d10 = sampleShadowDepth(base + vec2(1.0, 0.0));
+    float d01 = sampleShadowDepth(base + vec2(0.0, 1.0));
+    float d11 = sampleShadowDepth(base + vec2(1.0, 1.0));
+    float s00 = (d00 >= unoccludedThreshold || zDist <= d00 + bias) ? 1.0 : 0.0;
+    float s10 = (d10 >= unoccludedThreshold || zDist <= d10 + bias) ? 1.0 : 0.0;
+    float s01 = (d01 >= unoccludedThreshold || zDist <= d01 + bias) ? 1.0 : 0.0;
+    float s11 = (d11 >= unoccludedThreshold || zDist <= d11 + bias) ? 1.0 : 0.0;
     return mix(mix(s00, s10, frac.x), mix(s01, s11, frac.x), frac.y);
 }
 
@@ -203,9 +208,14 @@ void main() {
     vec2 screenUV = gl_FragCoord.xy / ScreenSize;
     float depth = texture(Sampler1, screenUV).r;
 
+    // Reconstruct view-space position and quad derivatives BEFORE any conditional discard
+    // so 2x2 helper lanes stay valid along cone/sky boundaries.
+    vec3 surfacePos = reconstructViewPos(screenUV, depth);
+    vec3 dpdx = dFdx(surfacePos);
+    vec3 dpdy = dFdy(surfacePos);
+
     if (depth >= 0.99999) discard;
 
-    vec3 surfacePos = reconstructViewPos(screenUV, depth);
     vec3 toSurface = surfacePos - LightPos;
     vec3 dir = normalize(LightDir);
 
@@ -284,9 +294,7 @@ void main() {
     goboAlpha *= animationMask(u, v, radius);
     if (goboAlpha <= 0.001) discard;
 
-    // Estimate surface normal from view-space derivatives for slope-aware shadow bias.
-    vec3 dpdx = dFdx(surfacePos);
-    vec3 dpdy = dFdy(surfacePos);
+    // Estimate surface normal from precomputed view-space derivatives for slope-aware shadow bias.
     vec3 surfN = cross(dpdx, dpdy);
     float nLen = length(surfN);
     vec3 toLightDirVS = normalize(LightPos - surfacePos);

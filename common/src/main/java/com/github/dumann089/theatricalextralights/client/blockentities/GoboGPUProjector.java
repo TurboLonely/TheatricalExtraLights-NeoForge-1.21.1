@@ -1,6 +1,5 @@
 package com.github.dumann089.theatricalextralights.client.blockentities;
 
-import com.github.dumann089.theatricalextralights.blockentities.ExtraLightsLightBlockEntity;
 import com.github.dumann089.theatricalextralights.blockentities.interfaces.HasGobo;
 import com.github.dumann089.theatricalextralights.client.CustomGoboLoader;
 import com.github.dumann089.theatricalextralights.client.ModShaders;
@@ -12,6 +11,7 @@ import com.github.dumann089.theatricalextralights.client.render.beam.raymarch.Ra
 import com.github.dumann089.theatricalextralights.client.render.beam.raymarch.SceneDepthCopy;
 import com.github.dumann089.theatricalextralights.client.render.beam.shadow.BeamShadowOccluders;
 import com.github.dumann089.theatricalextralights.config.TheatricalExtraLightsConfig;
+import com.github.dumann089.theatricalextralights.util.FixtureMountTransform;
 import com.github.dumann089.theatricalextralights.util.FramingShutterState;
 import com.github.dumann089.theatricalextralights.util.GlobalGoboManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -44,20 +44,78 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class GoboGPUProjector {
     private static int pendingProjectors = 0;
+    private static final List<ProjectorJob> IRIS_JOBS = new ArrayList<>();
+
+    private static final Vector4f SHARED_POS = new Vector4f();
+    private static final Vector4f SHARED_DIR = new Vector4f();
+    private static final Vector4f SHARED_U = new Vector4f();
+    private static final Vector4f SHARED_V = new Vector4f();
+    private static final Matrix4f SHARED_VIEW_MAT = new Matrix4f();
+    private static final Matrix4f SHARED_INV_PROJ = new Matrix4f();
 
     private final Vector4f tmpPos = new Vector4f();
     private final Vector4f tmpDir = new Vector4f();
     private final Vector4f tmpU = new Vector4f();
     private final Vector4f tmpV = new Vector4f();
-    private final Matrix4f viewMatrix = new Matrix4f();
-    private final Matrix4f invProj = new Matrix4f();
+
+    private record ProjectorJob(
+            BlockPos blockPos,
+            Vec3 origin,
+            Vec3 beamDir,
+            Vec3 axisU,
+            Vec3 axisV,
+            float tanHalfAngle,
+            float maxDistance,
+            float baseRadius,
+            float rotation,
+            float wheelTransition,
+            float intensity,
+            float focus,
+            int color,
+            boolean hasOcclusion,
+            Vec3 occlusionPos,
+            Vec3 occlusionNormal,
+            ResourceLocation texture,
+            ResourceLocation nextTexture,
+            FramingShutterState.Snapshot shutters,
+            BeamRenderData.Animation animation,
+            BeamShadowOccluders.Snapshot shadows
+    ) {
+    }
 
     public static boolean hasPendingProjectors() {
         return pendingProjectors > 0;
+    }
+
+    public static boolean hasPendingIrisProjectors() {
+        return !IRIS_JOBS.isEmpty();
+    }
+
+    public static void clearIrisQueue() {
+        IRIS_JOBS.clear();
+    }
+
+    public static void clearAllPending() {
+        pendingProjectors = 0;
+        IRIS_JOBS.clear();
+    }
+
+    public static void renderIrisPostFinal(Camera camera, float partialTick) {
+        if (IRIS_JOBS.isEmpty()) {
+            return;
+        }
+        try {
+            for (int i = 0; i < IRIS_JOBS.size(); i++) {
+                renderProjectorJob(IRIS_JOBS.get(i), camera);
+            }
+        } finally {
+            IRIS_JOBS.clear();
+        }
     }
 
     public <T extends BlockEntity & HasGobo> void render(
@@ -113,7 +171,7 @@ public class GoboGPUProjector {
             T be, float partialTicks,
             Vec3 origin, Vec3 baseDir, Vec3 baseU, Vec3 baseV,
             float minAngle, float maxAngle, float baseRadius) {
-        if (be.getLevel() == null || ModShaders.isIrisShaderpackActive()) return;
+        if (be.getLevel() == null || ModShaders.goboProjectorShader == null) return;
         float intensity = be.getPartialIntensity(partialTicks) / 255.0f;
         if (intensity <= 0.0f) return;
 
@@ -137,188 +195,203 @@ public class GoboGPUProjector {
         float coneHalfAngle = minAngle + zoomNorm * (maxAngle - minAngle);
         float tanHalfAngle = (float) Math.tan(Math.toRadians(coneHalfAngle));
         float maxDistance = TheatricalExtraLightsConfig.getMaxGoboDistance();
-        final float finalBaseRadius = baseRadius;
 
         List<Vec3[]> frames = ProfileHeadRender.prismFrames(baseDir, baseU, baseV, be, partialTicks);
         intensity *= ProfileHeadRender.prismIntensity(frames.size());
 
+        boolean irisActive = ModShaders.isIrisShaderpackActive();
+
         for (int facetIdx = 0; facetIdx < frames.size(); facetIdx++) {
             Vec3[] frame = frames.get(facetIdx);
-            final Vec3 beamDir = frame[0];
-            final Vec3 axisU = frame[1];
-            final Vec3 axisV = frame[2];
+            Vec3 beamDir = frame[0];
+            Vec3 axisU = frame[1];
+            Vec3 axisV = frame[2];
 
             Vec3 rayStart = origin.add(beamDir.scale(0.35f));
             Vec3 rayEnd = origin.add(beamDir.scale(maxDistance));
             BlockHitResult hitResult = be.getLevel().clip(new ClipContext(
                     rayStart, rayEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
 
-            final boolean hasOcclusion = hitResult.getType() != HitResult.Type.MISS;
-            final Vec3 finalOcclusionPos = hasOcclusion ? hitResult.getLocation() : Vec3.ZERO;
+            boolean hasOcclusion = hitResult.getType() != HitResult.Type.MISS;
+            Vec3 finalOcclusionPos = hasOcclusion ? hitResult.getLocation() : Vec3.ZERO;
 
             Direction hitDirection = hasOcclusion ? hitResult.getDirection() : Direction.UP;
-            final Vec3 finalOcclusionNormal = new Vec3(hitDirection.getStepX(), hitDirection.getStepY(), hitDirection.getStepZ()).normalize();
+            Vec3 finalOcclusionNormal = new Vec3(hitDirection.getStepX(), hitDirection.getStepY(), hitDirection.getStepZ()).normalize();
 
-            final float finalFocus = Math.min(1.0f, (be.getFocus() + be.getFrost()) / 255.0f);
-            final float finalIntensity = intensity;
-            final float finalTanHalfAngle = tanHalfAngle;
-            final float finalMaxDistance = maxDistance;
-            final float finalRotation = be.getGoboRotation();
-            final ResourceLocation finalTexture = texture;
-            final ResourceLocation finalNextTexture = nextTexture;
-            final float finalWheelTransition = wheelTransition;
-            final FramingShutterState.Snapshot finalShutters = FramingShutterRender.snapshot(be, partialTicks);
-            final ResourceLocation animTex = be.getAnimationTexture();
-            final BeamRenderData.Animation finalAnimation =
+            float finalFocus = Math.min(1.0f, (be.getFocus() + be.getFrost()) / 255.0f);
+            float finalRotation = be.getGoboRotation();
+            FramingShutterState.Snapshot finalShutters = FramingShutterRender.snapshot(be, partialTicks);
+            ResourceLocation animTex = be.getAnimationTexture();
+            BeamRenderData.Animation finalAnimation =
                     animTex == null ? null : new BeamRenderData.Animation(
                             animTex, be.getAnimationAngleDeg(), be.getAnimationOffset(partialTicks));
 
-            final BlockPos finalBlockPos = be.getBlockPos();
+            BlockPos finalBlockPos = be.getBlockPos();
             float shadowLen = Math.min(
                     TheatricalExtraLightsConfig.getVolumetricBeamDistance(),
                     hasOcclusion ? (float) finalOcclusionPos.distanceTo(origin) + 4.0f : maxDistance
             );
-            final BeamShadowOccluders.Snapshot finalShadows =
+            BeamShadowOccluders.Snapshot finalShadows =
                     TheatricalExtraLightsConfig.isBeamShadowsEnabled()
                             ? BeamShadowOccluders.get(
                                     be.getLevel(), finalBlockPos, origin, beamDir, axisU, axisV,
-                                    shadowLen, tanHalfAngle, finalBaseRadius,
+                                    shadowLen, tanHalfAngle, baseRadius,
                                     1.0f, 1.0f, partialTicks, facetIdx)
                             : null;
-            final int finalColor = be.getColour() == 0 ? 0xFFFFFF : be.getColour();
+            int finalColor = be.getColour() == 0 ? 0xFFFFFF : be.getColour();
 
-            if (pendingProjectors == 0 && !RaymarchBeamRenderer.hasPendingBeams()) {
-                SceneDepthCopy.beginFrame();
-                BeamShadowOccluders.beginFrame();
-            }
-            pendingProjectors++;
+            ProjectorJob job = new ProjectorJob(
+                    finalBlockPos, origin, beamDir, axisU, axisV,
+                    tanHalfAngle, maxDistance, baseRadius,
+                    finalRotation, wheelTransition, intensity, finalFocus, finalColor,
+                    hasOcclusion, finalOcclusionPos, finalOcclusionNormal,
+                    texture, nextTexture, finalShutters, finalAnimation, finalShadows
+            );
 
-            LazyRenderers.addLazyRender(new LazyRenderers.LazyRenderer() {
-                @Override
-                public void render(MultiBufferSource.BufferSource bufferSource, PoseStack poseStack, Camera camera, float partialTick) {
-                    try {
-                        Minecraft mc = Minecraft.getInstance();
-                        ShaderInstance shader = ModShaders.goboProjectorShader;
-                        if (shader == null || mc.getMainRenderTarget() == null) return;
+            if (irisActive) {
+                if (IRIS_JOBS.isEmpty() && !RaymarchBeamRenderer.hasIrisPendingBeams()) {
+                    SceneDepthCopy.beginFrame();
+                    BeamShadowOccluders.beginFrame();
+                }
+                IRIS_JOBS.add(job);
+            } else {
+                if (pendingProjectors == 0 && !RaymarchBeamRenderer.hasPendingBeams()) {
+                    SceneDepthCopy.beginFrame();
+                    BeamShadowOccluders.beginFrame();
+                }
+                pendingProjectors++;
 
-                        // Behind-camera cone culling (skip fullscreen quad when beam is completely behind viewer)
-                        Vec3 cameraPos = camera.getPosition();
-                        Vector3f look = camera.getLookVector();
-                        float cullLen = Math.min(finalMaxDistance, 96.0f);
-                        float endR = finalBaseRadius + cullLen * finalTanHalfAngle;
-                        double mx = origin.x + beamDir.x * cullLen * 0.5 - cameraPos.x;
-                        double my = origin.y + beamDir.y * cullLen * 0.5 - cameraPos.y;
-                        double mz = origin.z + beamDir.z * cullLen * 0.5 - cameraPos.z;
-                        double boundR = Math.hypot(cullLen * 0.5, endR) + 1.0;
-                        if (mx * look.x() + my * look.y() + mz * look.z() < -boundR) {
-                            return;
+                LazyRenderers.addLazyRender(new LazyRenderers.LazyRenderer() {
+                    @Override
+                    public void render(MultiBufferSource.BufferSource bufferSource, PoseStack poseStack, Camera camera, float partialTick) {
+                        try {
+                            renderProjectorJob(job, camera);
+                        } finally {
+                            pendingProjectors = Math.max(0, pendingProjectors - 1);
                         }
-
-                        // Sample copied depth buffer instead of active FBO depth attachment (eliminates GL read-while-bound UB
-                        // and guarantees identical water-surface depth between volumetric beam and gobo projection).
-                        SceneDepthCopy.capture();
-                        if (!SceneDepthCopy.hasDepth()) return;
-                        int depthTexture = SceneDepthCopy.getDepthTextureId();
-
-                        // Match exact camera rotation in RenderSystem.getModelViewMatrix() (same view space as RaymarchBeamRenderer).
-                        viewMatrix.set(RenderSystem.getModelViewMatrix());
-
-                        tmpPos.set((float) (origin.x - cameraPos.x), (float) (origin.y - cameraPos.y), (float) (origin.z - cameraPos.z), 1.0f);
-                        viewMatrix.transform(tmpPos);
-                        tmpDir.set((float) beamDir.x, (float) beamDir.y, (float) beamDir.z, 0.0f);
-                        viewMatrix.transform(tmpDir);
-                        tmpDir.normalize();
-                        tmpU.set((float) axisU.x, (float) axisU.y, (float) axisU.z, 0.0f);
-                        viewMatrix.transform(tmpU);
-                        tmpU.normalize();
-                        tmpV.set((float) axisV.x, (float) axisV.y, (float) axisV.z, 0.0f);
-                        viewMatrix.transform(tmpV);
-                        tmpV.normalize();
-
-                        shader.safeGetUniform("LightPos").set(tmpPos.x(), tmpPos.y(), tmpPos.z());
-                        shader.safeGetUniform("LightDir").set(tmpDir.x(), tmpDir.y(), tmpDir.z());
-                        shader.safeGetUniform("AxisU").set(tmpU.x(), tmpU.y(), tmpU.z());
-                        shader.safeGetUniform("AxisV").set(tmpV.x(), tmpV.y(), tmpV.z());
-                        shader.safeGetUniform("TanHalfAngle").set(finalTanHalfAngle);
-                        shader.safeGetUniform("MaxLen").set(finalMaxDistance);
-                        shader.safeGetUniform("MaxGoboDist").set(finalMaxDistance);
-                        shader.safeGetUniform("GoboRotation").set(finalRotation);
-                        shader.safeGetUniform("WheelTransition").set(finalWheelTransition);
-                        shader.safeGetUniform("Intensity").set(finalIntensity);
-                        shader.safeGetUniform("Focus").set(finalFocus);
-                        shader.safeGetUniform("BaseRadius").set(finalBaseRadius);
-                        FramingShutterRender.applyUniforms(shader, finalShutters);
-                        RaymarchBeamRenderer.applyAnimationUniforms(shader, finalAnimation);
-                        RaymarchBeamRenderer.applyShadowUniforms(shader, finalShadows);
-                        shader.safeGetUniform("LightPosW").set((float) origin.x, (float) origin.y, (float) origin.z);
-                        shader.safeGetUniform("LightDirW").set((float) beamDir.x, (float) beamDir.y, (float) beamDir.z);
-                        shader.safeGetUniform("AxisUW").set((float) axisU.x, (float) axisU.y, (float) axisU.z);
-                        shader.safeGetUniform("AxisVW").set((float) axisV.x, (float) axisV.y, (float) axisV.z);
-
-                        if (hasOcclusion) {
-                            tmpPos.set((float) (finalOcclusionPos.x - cameraPos.x), (float) (finalOcclusionPos.y - cameraPos.y), (float) (finalOcclusionPos.z - cameraPos.z), 1.0f);
-                            viewMatrix.transform(tmpPos);
-                            shader.safeGetUniform("OcclusionPos").set(tmpPos.x(), tmpPos.y(), tmpPos.z());
-
-                            tmpDir.set((float) finalOcclusionNormal.x, (float) finalOcclusionNormal.y, (float) finalOcclusionNormal.z, 0.0f);
-                            viewMatrix.transform(tmpDir);
-                            tmpDir.normalize();
-                            shader.safeGetUniform("OcclusionNormal").set(tmpDir.x(), tmpDir.y(), tmpDir.z());
-                            shader.safeGetUniform("OcclusionEnabled").set(1.0f);
-                        } else {
-                            shader.safeGetUniform("OcclusionPos").set(0.0f, 0.0f, 0.0f);
-                            shader.safeGetUniform("OcclusionNormal").set(0.0f, 1.0f, 0.0f);
-                            shader.safeGetUniform("OcclusionEnabled").set(0.0f);
-                        }
-
-                        int r = (finalColor >> 16) & 0xFF;
-                        int g = (finalColor >> 8) & 0xFF;
-                        int b = finalColor & 0xFF;
-                        shader.safeGetUniform("LightColor").set(r / 255.0f, g / 255.0f, b / 255.0f);
-                        shader.safeGetUniform("ScreenSize").set((float) mc.getMainRenderTarget().width, (float) mc.getMainRenderTarget().height);
-
-                        invProj.set(RenderSystem.getProjectionMatrix()).invert();
-                        shader.safeGetUniform("InvProjMat").set(invProj);
-
-                        RenderType renderType = ModShaders.getGoboRenderType(finalTexture);
-                        renderType.setupRenderState();
-                        RenderSystem.disableDepthTest();
-                        RenderSystem.depthMask(false);
-                        RenderSystem.enableBlend();
-                        RenderSystem.setShader(() -> shader);
-
-                        RenderSystem.setShaderTexture(0, finalTexture);
-                        RenderSystem.setShaderTexture(1, depthTexture);
-                        RenderSystem.setShaderTexture(2, finalNextTexture);
-                        RenderSystem.setShaderTexture(3, finalAnimation != null ? finalAnimation.texture() : finalTexture);
-                        if (finalShadows != null) {
-                            RenderSystem.setShaderTexture(4, finalShadows.textureId());
-                        } else {
-                            RenderSystem.setShaderTexture(4, finalTexture);
-                        }
-
-                        Tesselator tess = Tesselator.getInstance();
-                        BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-                        bb.addVertex(-1.0f, -1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(0.0f, 0.0f);
-                        bb.addVertex(1.0f, -1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(1.0f, 0.0f);
-                        bb.addVertex(1.0f, 1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(1.0f, 1.0f);
-                        bb.addVertex(-1.0f, 1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(0.0f, 1.0f);
-                        BufferUploader.drawWithShader(bb.buildOrThrow());
-
-                        RenderSystem.enableDepthTest();
-                        RenderSystem.depthMask(true);
-                        renderType.clearRenderState();
-                    } finally {
-                        pendingProjectors = Math.max(0, pendingProjectors - 1);
                     }
-                }
 
-                @Override
-                public Vec3 getPos(float partialTick) {
-                    return finalBlockPos.getCenter();
-                }
-            });
+                    @Override
+                    public Vec3 getPos(float partialTick) {
+                        return job.blockPos().getCenter();
+                    }
+                });
+            }
         }
+    }
+
+    private static void renderProjectorJob(ProjectorJob job, Camera camera) {
+        Minecraft mc = Minecraft.getInstance();
+        ShaderInstance shader = ModShaders.goboProjectorShader;
+        if (shader == null || mc.getMainRenderTarget() == null) return;
+
+        // Behind-camera cone culling (skip fullscreen quad when beam is completely behind viewer)
+        Vec3 cameraPos = camera.getPosition();
+        Vector3f look = camera.getLookVector();
+        float cullLen = Math.min(job.maxDistance(), 96.0f);
+        float endR = job.baseRadius() + cullLen * job.tanHalfAngle();
+        double mx = job.origin().x + job.beamDir().x * cullLen * 0.5 - cameraPos.x;
+        double my = job.origin().y + job.beamDir().y * cullLen * 0.5 - cameraPos.y;
+        double mz = job.origin().z + job.beamDir().z * cullLen * 0.5 - cameraPos.z;
+        double boundR = Math.hypot(cullLen * 0.5, endR) + 1.0;
+        if (mx * look.x() + my * look.y() + mz * look.z() < -boundR) {
+            return;
+        }
+
+        // Sample copied depth buffer instead of active FBO depth attachment (eliminates GL read-while-bound UB
+        // and guarantees identical water-surface depth between volumetric beam and gobo projection).
+        SceneDepthCopy.capture();
+        if (!SceneDepthCopy.hasDepth()) return;
+        int depthTexture = SceneDepthCopy.getDepthTextureId();
+
+        // Match exact camera rotation in RenderSystem.getModelViewMatrix() (same view space as RaymarchBeamRenderer).
+        SHARED_VIEW_MAT.set(RenderSystem.getModelViewMatrix());
+
+        SHARED_POS.set((float) (job.origin().x - cameraPos.x), (float) (job.origin().y - cameraPos.y), (float) (job.origin().z - cameraPos.z), 1.0f);
+        SHARED_VIEW_MAT.transform(SHARED_POS);
+        SHARED_DIR.set((float) job.beamDir().x, (float) job.beamDir().y, (float) job.beamDir().z, 0.0f);
+        SHARED_VIEW_MAT.transform(SHARED_DIR);
+        SHARED_DIR.normalize();
+        SHARED_U.set((float) job.axisU().x, (float) job.axisU().y, (float) job.axisU().z, 0.0f);
+        SHARED_VIEW_MAT.transform(SHARED_U);
+        SHARED_U.normalize();
+        SHARED_V.set((float) job.axisV().x, (float) job.axisV().y, (float) job.axisV().z, 0.0f);
+        SHARED_VIEW_MAT.transform(SHARED_V);
+        SHARED_V.normalize();
+
+        shader.safeGetUniform("LightPos").set(SHARED_POS.x(), SHARED_POS.y(), SHARED_POS.z());
+        shader.safeGetUniform("LightDir").set(SHARED_DIR.x(), SHARED_DIR.y(), SHARED_DIR.z());
+        shader.safeGetUniform("AxisU").set(SHARED_U.x(), SHARED_U.y(), SHARED_U.z());
+        shader.safeGetUniform("AxisV").set(SHARED_V.x(), SHARED_V.y(), SHARED_V.z());
+        shader.safeGetUniform("TanHalfAngle").set(job.tanHalfAngle());
+        shader.safeGetUniform("MaxLen").set(job.maxDistance());
+        shader.safeGetUniform("MaxGoboDist").set(job.maxDistance());
+        shader.safeGetUniform("GoboRotation").set(job.rotation());
+        shader.safeGetUniform("WheelTransition").set(job.wheelTransition());
+        shader.safeGetUniform("Intensity").set(job.intensity());
+        shader.safeGetUniform("Focus").set(job.focus());
+        shader.safeGetUniform("BaseRadius").set(job.baseRadius());
+        FramingShutterRender.applyUniforms(shader, job.shutters());
+        RaymarchBeamRenderer.applyAnimationUniforms(shader, job.animation());
+        RaymarchBeamRenderer.applyShadowUniforms(shader, job.shadows());
+        shader.safeGetUniform("LightPosW").set((float) job.origin().x, (float) job.origin().y, (float) job.origin().z);
+        shader.safeGetUniform("LightDirW").set((float) job.beamDir().x, (float) job.beamDir().y, (float) job.beamDir().z);
+        shader.safeGetUniform("AxisUW").set((float) job.axisU().x, (float) job.axisU().y, (float) job.axisU().z);
+        shader.safeGetUniform("AxisVW").set((float) job.axisV().x, (float) job.axisV().y, (float) job.axisV().z);
+
+        if (job.hasOcclusion()) {
+            SHARED_POS.set((float) (job.occlusionPos().x - cameraPos.x), (float) (job.occlusionPos().y - cameraPos.y), (float) (job.occlusionPos().z - cameraPos.z), 1.0f);
+            SHARED_VIEW_MAT.transform(SHARED_POS);
+            shader.safeGetUniform("OcclusionPos").set(SHARED_POS.x(), SHARED_POS.y(), SHARED_POS.z());
+
+            SHARED_DIR.set((float) job.occlusionNormal().x, (float) job.occlusionNormal().y, (float) job.occlusionNormal().z, 0.0f);
+            SHARED_VIEW_MAT.transform(SHARED_DIR);
+            SHARED_DIR.normalize();
+            shader.safeGetUniform("OcclusionNormal").set(SHARED_DIR.x(), SHARED_DIR.y(), SHARED_DIR.z());
+            shader.safeGetUniform("OcclusionEnabled").set(1.0f);
+        } else {
+            shader.safeGetUniform("OcclusionPos").set(0.0f, 0.0f, 0.0f);
+            shader.safeGetUniform("OcclusionNormal").set(0.0f, 1.0f, 0.0f);
+            shader.safeGetUniform("OcclusionEnabled").set(0.0f);
+        }
+
+        int r = (job.color() >> 16) & 0xFF;
+        int g = (job.color() >> 8) & 0xFF;
+        int b = job.color() & 0xFF;
+        shader.safeGetUniform("LightColor").set(r / 255.0f, g / 255.0f, b / 255.0f);
+        shader.safeGetUniform("ScreenSize").set((float) mc.getMainRenderTarget().width, (float) mc.getMainRenderTarget().height);
+
+        SHARED_INV_PROJ.set(RenderSystem.getProjectionMatrix()).invert();
+        shader.safeGetUniform("InvProjMat").set(SHARED_INV_PROJ);
+
+        RenderType renderType = ModShaders.getGoboRenderType(job.texture());
+        renderType.setupRenderState();
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.enableBlend();
+        RenderSystem.setShader(() -> shader);
+
+        RenderSystem.setShaderTexture(0, job.texture());
+        RenderSystem.setShaderTexture(1, depthTexture);
+        RenderSystem.setShaderTexture(2, job.nextTexture());
+        RenderSystem.setShaderTexture(3, job.animation() != null ? job.animation().texture() : job.texture());
+        if (job.shadows() != null) {
+            RenderSystem.setShaderTexture(4, job.shadows().textureId());
+        } else {
+            RenderSystem.setShaderTexture(4, job.texture());
+        }
+
+        Tesselator tess = Tesselator.getInstance();
+        BufferBuilder bb = tess.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        bb.addVertex(-1.0f, -1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(0.0f, 0.0f);
+        bb.addVertex(1.0f, -1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(1.0f, 0.0f);
+        bb.addVertex(1.0f, 1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(1.0f, 1.0f);
+        bb.addVertex(-1.0f, 1.0f, 0.0f).setColor(255, 255, 255, 255).setUv(0.0f, 1.0f);
+        BufferUploader.drawWithShader(bb.buildOrThrow());
+
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        renderType.clearRenderState();
     }
 
     private ResourceLocation resolveGoboTexture(HasGobo be, int slot) {
@@ -345,6 +418,9 @@ public class GoboGPUProjector {
             float[] tilts,
             float[] structuralTransform
     ) {
+        // Apply mount transform first in exact parity with FixtureRenderer / preparePoseStack.
+        FixtureMountTransform.apply(ps, be);
+
         ps.translate(0.5f, 0f, 0.5f);
 
         if (isHanging) {
@@ -390,35 +466,6 @@ public class GoboGPUProjector {
         if (isFlipped) {
             ps.translate(0.5f, 0.5f, 0.5f);
             ps.mulPose(Axis.ZP.rotationDegrees(180));
-            ps.translate(-0.5f, -0.5f, -0.5f);
-        }
-
-        if (be instanceof ExtraLightsLightBlockEntity mountable
-                && mountable.hasMountTransform()) {
-
-            ps.translate(0.5f, 0.5f, 0.5f);
-
-            float yaw = mountable.getMountYaw();
-            float pitch = mountable.getMountPitch();
-            float roll = mountable.getMountRoll();
-
-            if (pitch != 0.0f) {
-                ps.mulPose(Axis.ZP.rotationDegrees(pitch));
-            }
-
-            if (yaw != 0.0f) {
-                ps.mulPose(Axis.YP.rotationDegrees(-yaw));
-            }
-
-            if (roll != 0.0f) {
-                ps.mulPose(Axis.XP.rotationDegrees(roll));
-            }
-            ps.translate(
-                    mountable.getMountOffsetZ(),
-                    mountable.getMountOffsetY(),
-                    mountable.getMountOffsetX()
-            );
-
             ps.translate(-0.5f, -0.5f, -0.5f);
         }
 

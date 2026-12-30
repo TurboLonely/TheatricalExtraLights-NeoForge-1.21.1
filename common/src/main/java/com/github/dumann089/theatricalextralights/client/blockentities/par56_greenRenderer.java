@@ -36,7 +36,6 @@ public class par56_greenRenderer extends ExtraLightsFixtureRenderer<par56_greenB
 
     private final WeakHashMap<par56_greenBlockEntity, GoboGPUProjector> goboProjectors = new WeakHashMap<>();
     private final WeakHashMap<par56_greenBlockEntity, VolumetricBeamRenderer> volumetricRenderers = new WeakHashMap<>();
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
     public par56_greenRenderer(BlockEntityRendererProvider.Context context) {
         super(context);
@@ -201,7 +200,7 @@ public class par56_greenRenderer extends ExtraLightsFixtureRenderer<par56_greenB
 
                 float intensity = blockEntity.getPrevIntensity() + ((blockEntity.getIntensity()) - blockEntity.getPrevIntensity()) * partialTicks;
                 int color = blockEntity.getColour();
-                float alpha = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
                 VertexConsumer builder = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int goboSlot = blockEntity.getGobo();

@@ -403,12 +403,13 @@ public class CustomGoboScreen extends TelScaledScreen {
     // ── Envoi ────────────────────────────────────────────────────────────────
 
     private void saveChanges() {
-        if (selectedFile == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (selectedFile == null || mc.level == null || mc.getConnection() == null) {
             return;
         }
 
         if (selectedFile.isEmpty()) {
-            RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), Minecraft.getInstance().level.registryAccess());
+            RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), mc.level.registryAccess());
             buf.writeUtf(library.name());
             buf.writeInt(selectedSlot);
             buf.writeUtf("");
@@ -431,7 +432,7 @@ public class CustomGoboScreen extends TelScaledScreen {
             byte[] chunk = new byte[length];
             System.arraycopy(imageData, start, chunk, 0, length);
 
-            RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), Minecraft.getInstance().level.registryAccess());
+            RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), mc.level.registryAccess());
             buf.writeUtf(library.name());
             buf.writeInt(selectedSlot);
             buf.writeUtf(selectedFile);

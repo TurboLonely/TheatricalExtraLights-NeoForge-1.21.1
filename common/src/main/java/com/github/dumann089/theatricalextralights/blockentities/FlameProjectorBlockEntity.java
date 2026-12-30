@@ -97,9 +97,9 @@ public class FlameProjectorBlockEntity extends ExtraLightsLightBlockEntity imple
             double sy = baseY + (serverLevel.random.nextDouble() - 0.5) * startSpread;
             double sz = baseZ + sideZ * (serverLevel.random.nextDouble() - 0.5) * startSpread;
 
-            serverLevel.sendParticles(ParticleTypes.FLAME, sx, sy, sz, 1, mx, my, mz, 0.0);
+            serverLevel.sendParticles(ParticleTypes.FLAME, sx, sy, sz, 0, mx, my, mz, 1.0);
             if (serverLevel.random.nextFloat() < 0.4f) {
-                serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, sx + mx * 1.4, sy + my * 1.4, sz + mz * 1.4, 1, mx * 0.4, my * 0.4 + 0.06, mz * 0.4, 0.0);
+                serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, sx + mx * 1.4, sy + my * 1.4, sz + mz * 1.4, 0, mx * 0.4, my * 0.4 + 0.06, mz * 0.4, 1.0);
             }
         }
 
@@ -123,28 +123,28 @@ public class FlameProjectorBlockEntity extends ExtraLightsLightBlockEntity imple
 
     @Override
     public void consume(byte[] dmxValues) {
+        if (dmxValues == null) {
+            return;
+        }
         int start = getChannelStart() > 0 ? getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + getChannelCount());
-        if (ourValues.length < 2) {
+        if (start < 0 || start + 2 > dmxValues.length) {
             return;
         }
 
-        if (storePrev() && level != null) {
-            BlockEntitySync.sendData(this);
-        }
+        boolean prevAdvanced = beginDmxUpdate();
+        int oldIntensity = intensity;
+        int oldTilt = tilt;
 
-        intensity = safetyArmed ? Byte.toUnsignedInt(ourValues[0]) : 0;
-        tilt = Byte.toUnsignedInt(ourValues[1]);
+        intensity = safetyArmed ? Byte.toUnsignedInt(dmxValues[start]) : 0;
+        tilt = Byte.toUnsignedInt(dmxValues[start + 1]);
         pan = 0;
         focus = 255;
         red = (FLAME_HOT_COLOR >> 16) & 0xFF;
         green = (FLAME_HOT_COLOR >> 8) & 0xFF;
         blue = FLAME_HOT_COLOR & 0xFF;
 
-        if (level != null) {
-            BlockEntitySync.sendData(this);
-        }
-        setChanged();
+        boolean changed = intensity != oldIntensity || tilt != oldTilt;
+        finishDmxUpdate(changed, prevAdvanced);
     }
 
     @Override

@@ -30,11 +30,14 @@ public class ModNetworking {
     private static final int MAX_GOBO_BYTES = 8 * 1024 * 1024;
     private static final int MAX_PENDING_FILES_PER_PLAYER = 16;
     private static final int MAX_SLOT_INDEX = 256;
+    private static final int MAX_GOBO_REQUESTS_PER_WINDOW = 20;
+    private static final long GOBO_REQUEST_WINDOW_MS = 2_000L;
 
     private static final Gson GSON = new Gson();
     private static final Type MAPPINGS_TYPE = new TypeToken<Map<String, Map<String, String>>>() {}.getType();
 
     private static final Map<UUID, Map<String, byte[][]>> uploadBuffers = new HashMap<>();
+    private static final Map<UUID, long[]> requestRateLimits = new HashMap<>();
 
     private static boolean registered = false;
 
@@ -46,9 +49,13 @@ public class ModNetworking {
 
         LifecycleEvent.SERVER_STARTED.register(server -> {
             uploadBuffers.clear();
+            requestRateLimits.clear();
             GlobalGoboManager.load(server);
         });
-        LifecycleEvent.SERVER_STOPPED.register(server -> uploadBuffers.clear());
+        LifecycleEvent.SERVER_STOPPED.register(server -> {
+            uploadBuffers.clear();
+            requestRateLimits.clear();
+        });
         PlayerEvent.PLAYER_JOIN.register(player -> {
             if (player instanceof ServerPlayer serverPlayer) {
                 sendMappingsToPlayer(serverPlayer);
@@ -57,6 +64,7 @@ public class ModNetworking {
         PlayerEvent.PLAYER_QUIT.register(player -> {
             if (player != null) {
                 uploadBuffers.remove(player.getUUID());
+                requestRateLimits.remove(player.getUUID());
             }
         });
 
@@ -77,7 +85,7 @@ public class ModNetworking {
                 if (context.getPlayer() == null) return;
                 MinecraftServer server = context.getPlayer().getServer();
                 if (server == null) return;
-                if (libraryName.isEmpty() || slot < 0 || slot > MAX_SLOT_INDEX) return;
+                if (libraryName.isEmpty() || !libraryName.matches("[A-Za-z0-9_\\-]{1,64}") || slot < 0 || slot > MAX_SLOT_INDEX) return;
 
                 UUID playerId = context.getPlayer().getUUID();
 
@@ -104,12 +112,13 @@ public class ModNetworking {
                 }
                 chunks[chunkIndex] = chunkData;
 
+                // Always sum ALL non-null chunks (even if chunk 0 is missing) to prevent sparse-chunk memory DoS.
                 boolean complete = true;
                 int totalSize = 0;
                 for (byte[] c : chunks) {
                     if (c == null) {
                         complete = false;
-                        break;
+                        continue;
                     }
                     totalSize += c.length;
                     if (totalSize > MAX_GOBO_BYTES) {
@@ -141,6 +150,15 @@ public class ModNetworking {
                 if (!(context.getPlayer() instanceof ServerPlayer serverPlayer)) return;
                 MinecraftServer server = serverPlayer.getServer();
                 if (server == null) return;
+                long now = System.currentTimeMillis();
+                long[] window = requestRateLimits.computeIfAbsent(serverPlayer.getUUID(), k -> new long[]{now, 0L});
+                if (now - window[0] > GOBO_REQUEST_WINDOW_MS) {
+                    window[0] = now;
+                    window[1] = 0L;
+                }
+                if (++window[1] > MAX_GOBO_REQUESTS_PER_WINDOW) {
+                    return;
+                }
                 String safeFileName = GoboFileManager.sanitizeFileName(fileName);
                 if (safeFileName == null) return;
 

@@ -4,6 +4,7 @@ import dev.architectury.networking.NetworkManager;
 import dev.imabad.theatrical.blockentities.light.BaseLightBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,14 +34,15 @@ public class SetFixturePositionPacket {
     }
 
     public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() -> {
-            BlockEntity blockEntity = contextSupplier.get().getPlayer().level().getBlockEntity(pos);
+        NetworkManager.PacketContext ctx = contextSupplier.get();
+        ctx.queue(() -> {
+            BlockEntity blockEntity = PacketSecurity.getAuthorizedBlockEntity(ctx.getPlayer(), pos);
             if (!(blockEntity instanceof BaseLightBlockEntity lightBlockEntity)) {
                 return;
             }
 
-            lightBlockEntity.setTilt(tilt);
-            lightBlockEntity.setPan(pan);
+            lightBlockEntity.setTilt(Mth.clamp(tilt, -360, 360));
+            lightBlockEntity.setPan(Mth.clamp(pan, -360, 360));
             lightBlockEntity.setChanged();
 
             if (lightBlockEntity.getLevel() == null) {

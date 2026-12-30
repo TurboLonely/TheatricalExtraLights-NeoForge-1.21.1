@@ -14,7 +14,18 @@ public enum JetVariant {
 
     public static final Codec<JetVariant> CODEC =
             Codec.STRING.xmap(
-                    s -> JetVariant.valueOf(s.toUpperCase()),
+                    JetVariant::fromName,
                     JetVariant::name
             );
+
+    public static JetVariant fromName(String name) {
+        if (name != null) {
+            for (JetVariant variant : values()) {
+                if (variant.name().equalsIgnoreCase(name)) {
+                    return variant;
+                }
+            }
+        }
+        return JET1;
+    }
 }

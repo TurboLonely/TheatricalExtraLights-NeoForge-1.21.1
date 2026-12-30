@@ -38,6 +38,7 @@ public class ParScrollerBlockEntity extends ExtraLightsLightBlockEntity {
     @Override
     public void consume(byte[] dmxValues) {
         int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start,
                 Math.min(start + this.getChannelCount(), dmxValues.length));
 

@@ -148,7 +148,7 @@ public class ParLedRenderer extends ExtraLightsRenderer<ParLedBlockEntity> {
                             isHanging
                     );
                     VertexConsumer beamConsumer =
-                            multiBufferSource.getBuffer(TheatricalRenderTypes.BEAM);
+                            bufferSource.getBuffer(TheatricalRenderTypes.getBeam());
 
                     float intensity = blockEntity.getPrevIntensity()
                             + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTicks;
@@ -176,7 +176,7 @@ public class ParLedRenderer extends ExtraLightsRenderer<ParLedBlockEntity> {
                     //LENS
                     if (TheatricalExtraLightsConfig.shouldRenderLens()) {
                         VertexConsumer lensConsumer =
-                                multiBufferSource.getBuffer(LensRenderTypes.LENS);
+                                bufferSource.getBuffer(LensRenderTypes.LENS);
 
                         poseStack.pushPose();
 

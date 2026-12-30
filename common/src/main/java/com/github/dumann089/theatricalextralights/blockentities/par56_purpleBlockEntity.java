@@ -62,6 +62,7 @@ public class par56_purpleBlockEntity extends ExtraLightsLightBlockEntity impleme
     @Override
     public void consume(byte[] dmxValues) {
         int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start,
                 start+ this.getChannelCount());
         if(ourValues.length < 1){

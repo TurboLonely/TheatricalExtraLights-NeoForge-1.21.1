@@ -39,7 +39,6 @@ import java.util.WeakHashMap;
 
 public class MiniSpotGobosRenderer extends ExtraLightsFixtureRenderer<MiniSpotGobosBlockEntity> {
     private BakedModel cachedPanModel, cachedTiltModel, cachedStaticModel;
-    private final Double beamOpacity = TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
     private final WeakHashMap<MiniSpotGobosBlockEntity, GoboGPUProjector> goboProjectors = new WeakHashMap<>();
 
@@ -331,9 +330,9 @@ public class MiniSpotGobosRenderer extends ExtraLightsFixtureRenderer<MiniSpotGo
                 float intensity = blockEntity.getPrevIntensity()
                         + (blockEntity.getIntensity() - blockEntity.getPrevIntensity()) * partialTick;
                 int   color     = blockEntity.getColour();
-                float alpha     = (intensity / 255f) * beamOpacity.floatValue();
+                float alpha     = (intensity / 255f) * (float) TheatricalConfig.INSTANCE.CLIENT.beamOpacity;
 
-                VertexConsumer builder  = multiBufferSource.getBuffer(Beam2DRenderTypes.getBeam());
+                VertexConsumer builder  = bufferSource.getBuffer(Beam2DRenderTypes.getBeam());
                 int            goboSlot = blockEntity.getGobo();
 
                 if (goboSlot == 0 && !FramingShutterRender.isActive(blockEntity)) {

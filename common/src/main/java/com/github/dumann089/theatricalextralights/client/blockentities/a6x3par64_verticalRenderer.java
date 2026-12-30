@@ -116,7 +116,7 @@ public void beforeRenderBeam(a6x3par64_verticalBlockEntity blockEntity, PoseStac
                 int a = (int) ((intensity / 255f) * 255);
 
                 Vec3 offset = Vec3.atLowerCornerOf(blockEntity.getBlockPos()).subtract(camera.getPosition());
-                VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.BEAM);
+                VertexConsumer beamConsumer = bufferSource.getBuffer(TheatricalRenderTypes.getBeam());
 
                 float[][] beamPositions = {
                     { 0.80F, 1.6F, 0.285F },

@@ -83,6 +83,7 @@ public class MacVipBlockEntity extends ExtraLightsLightBlockEntity implements Ha
     public void consume(byte[] dmxValues) {
         int channelCount = getFixture().getDMXPersonalities().get(activePersonalityIndex).getChannelCount();
         int start = this.getChannelStart() > 0 ? this.getChannelStart() - 1 : 0;
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + channelCount);
 
         if (ourValues.length < 7) return;

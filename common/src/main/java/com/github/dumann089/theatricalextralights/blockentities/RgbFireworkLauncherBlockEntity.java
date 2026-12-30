@@ -52,37 +52,75 @@ public class RgbFireworkLauncherBlockEntity extends FireworkLauncherBlockEntity 
     }
 
     @Override
+    protected boolean hasExtraDmxChannelsBeyondBatch() {
+        return true;
+    }
+
+    @Override
     public void consume(byte[] dmxValues) {
+        if (dmxValues == null) {
+            return;
+        }
         int start = getChannelStart() > 0 ? getChannelStart() - 1 : 0;
-        byte[] ourValues = Arrays.copyOfRange(dmxValues, start, start + getChannelCount());
-        if (ourValues.length < 2) {
+        if (start < 0 || start + 2 > dmxValues.length) {
             return;
         }
 
-        if (storePrev() && level != null) {
-            BlockEntitySync.sendData(this);
-        }
+        boolean prevAdvanced = beginDmxUpdate();
+        int oldIntensity = intensity;
+        int oldTilt = tilt;
+        int oldFocus = focus;
+        int oldRed = red;
+        int oldGreen = green;
+        int oldBlue = blue;
+        int oldEffect = effectDmx;
 
-        int newIntensity = safetyArmed ? Byte.toUnsignedInt(ourValues[0]) : 0;
-        if (prevIntensity == 0 && newIntensity > 0) {
+        int newIntensity = safetyArmed ? Byte.toUnsignedInt(dmxValues[start]) : 0;
+        boolean shotTriggered = false;
+        if (lastTriggerDmx == 0 && newIntensity > 0) {
             pendingOneShot = true;
+            shotTriggered = true;
         }
-        prevIntensity = newIntensity;
+        lastTriggerDmx = newIntensity;
 
         intensity = newIntensity;
-        tilt = Byte.toUnsignedInt(ourValues[1]);
-        focus = ourValues.length >= 3 ? Byte.toUnsignedInt(ourValues[2]) : 0;
-        red = ourValues.length >= 4 ? Byte.toUnsignedInt(ourValues[3]) : 255;
-        green = ourValues.length >= 5 ? Byte.toUnsignedInt(ourValues[4]) : 255;
-        blue = ourValues.length >= 6 ? Byte.toUnsignedInt(ourValues[5]) : 255;
-        effectDmx = ourValues.length >= 7 ? Byte.toUnsignedInt(ourValues[6]) : 0;
+        tilt = Byte.toUnsignedInt(dmxValues[start + 1]);
+        focus = start + 2 < dmxValues.length ? Byte.toUnsignedInt(dmxValues[start + 2]) : 0;
+        red = start + 3 < dmxValues.length ? Byte.toUnsignedInt(dmxValues[start + 3]) : 255;
+        green = start + 4 < dmxValues.length ? Byte.toUnsignedInt(dmxValues[start + 4]) : 255;
+        blue = start + 5 < dmxValues.length ? Byte.toUnsignedInt(dmxValues[start + 5]) : 255;
+        effectDmx = start + 6 < dmxValues.length ? Byte.toUnsignedInt(dmxValues[start + 6]) : 0;
         selectedPreset = FireworkPreset.byDmxIndex(effectDmx);
         pan = 0;
 
-        if (level != null) {
-            BlockEntitySync.sendData(this);
+        boolean changed = shotTriggered
+                || intensity != oldIntensity || tilt != oldTilt || focus != oldFocus
+                || red != oldRed || green != oldGreen || blue != oldBlue
+                || effectDmx != oldEffect;
+        finishDmxUpdate(changed, prevAdvanced);
+    }
+
+    @Override
+    public void write(CompoundTag tag) {
+        super.write(tag);
+        tag.putInt("EffectDmx", effectDmx);
+    }
+
+    @Override
+    public void read(CompoundTag tag) {
+        super.read(tag);
+        setChannelCount(7);
+        if (tag.contains("EffectDmx")) {
+            effectDmx = tag.getInt("EffectDmx");
+            selectedPreset = FireworkPreset.byDmxIndex(effectDmx);
         }
-        setChanged();
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = super.getUpdateTag(registries);
+        tag.putInt("EffectDmx", effectDmx);
+        return tag;
     }
 
     @Override

@@ -88,6 +88,7 @@ public class MovingMiniBarBlockEntity extends ExtraLightsLightBlockEntity implem
             return;
         }
         int end = Math.min(dmxValues.length, start + channelCount);
+        if (dmxValues == null || start < 0 || start >= dmxValues.length) return;
         byte[] ourValues = Arrays.copyOfRange(dmxValues, start, end);
         if (ourValues.length < channelCount) {
             return;

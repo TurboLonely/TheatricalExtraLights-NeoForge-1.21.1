@@ -1,6 +1,7 @@
 package com.github.dumann089.theatricalextralights.client.blockentities;
 
 import com.github.dumann089.theatricalextralights.blockentities.Flow2JetBlockEntity;
+import com.github.dumann089.theatricalextralights.client.IrisCompat;
 import com.github.dumann089.theatricalextralights.util.FixtureMountTransform;
 import com.github.dumann089.theatricalextralights.fixtures.Flow2JetFixture;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -46,7 +47,9 @@ public class Flow2JetRenderer extends ExtraLightsRenderer<Flow2JetBlockEntity> {
         boolean isRigged = blockState.getValue(HangableBlock.HANGING);
         Direction facing = blockState.getValue(HangableBlock.FACING);
         renderModel(blockEntity, poseStack, vertexConsumer, facing, partialTick, isFlipped, blockState, isRigged, packedLight, packedOverlay);
-        beforeRenderBeam(blockEntity, poseStack, vertexConsumer, multiBufferSource, facing, partialTick, isFlipped, blockState, isRigged, packedLight, packedOverlay);
+        if (!IrisCompat.isRenderingShadowPass()) {
+            beforeRenderBeam(blockEntity, poseStack, vertexConsumer, multiBufferSource, facing, partialTick, isFlipped, blockState, isRigged, packedLight, packedOverlay);
+        }
         poseStack.popPose();
     }
 
